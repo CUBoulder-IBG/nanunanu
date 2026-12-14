@@ -296,10 +296,11 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   prev <- min(big) - 1
   kids <- 2 * plan$sizes[min(big) + 1] / plan$sizes[prev + 1]
   c(sprintf("NOTE: generation%s %s %s enlarged from %s to %s people so that the target generation (%d) can supply %s sampled families plus %s unrelated held-out GWAS individuals (one per sibship).",
-            if (length(big) > 1) "s" else "", paste(big, collapse = " and "), if (length(big) > 1) "were" else "was",
+            if (length(big) > 1) "s" else "",
+            if (length(big) > 1) paste(paste(big[-length(big)], collapse = ", "), "and", big[length(big)]) else big, if (length(big) > 1) "were" else "was",
             format(nominal[min(big) + 1], big.mark = ","), format(plan$sizes[min(big) + 1], big.mark = ","), G,
             format(spec$n_families, big.mark = ","), format(spec$gwas$n_heldout, big.mark = ",")),
-    sprintf("      Couples in generation %d therefore had about %.1f children each; those sibships are not in the sample. Enlarging does not change expected variances or covariances.",
+    sprintf("      Couples in generation %d therefore had about %.1f children each. Those sibships are not in the sample, and people related through them are third cousins. Enlarging does not change expected variances or covariances.",
             prev, kids),
     "      To avoid it, raise 'population: size' or lower 'n_families' or 'gwas: n_heldout'.")
 }

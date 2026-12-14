@@ -214,7 +214,9 @@
   expanded <- FALSE
   if (need_N > sizes[G]) {   # sizes[G] is generation G-1 (parents of the target generation)
     expanded <- TRUE
-    gpar <- G - 1; ggp <- max(G - 2, 0)
+    # enlarge generations G-3 .. G-1: the extra children come from couples in
+    # generation G-4, so people who share those couples are third cousins
+    gpar <- G - 1; ggp <- max(G - 3, 0)
     sizes[(ggp:gpar) + 1] <- pmax(sizes[(ggp:gpar) + 1], need_N)
     sizes[G + 1] <- round(sizes[G] * growth)
   }

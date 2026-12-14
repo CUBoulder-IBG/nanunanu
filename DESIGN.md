@@ -85,7 +85,9 @@ generations.
 * Stratification (off by default): two populations, Balding-Nichols Fst,
   a separate population-level environmental component, optional
   cross-population mating (admixture; ancestry tracked). AM within population.
-* The last generations are enlarged automatically when needed so the target
+* The three generations before the target are enlarged automatically when
+  needed (extra children come from couples four generations back, so people
+  related through the enlarged sibships are third cousins) so the target
   generation can supply both the sampled families and the held-out GWAS sample.
 
 ## Designs (stage 2)

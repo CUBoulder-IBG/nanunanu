@@ -31,7 +31,8 @@ test_that("a small simulation runs end to end and is internally consistent", {
   gs <- data.table::fread(r$files$generation_summary)
   # exact population size every generation (before the final enlargement)
   N <- gs[statistic == "N"]$value
-  expect_equal(N[1:2], rep(2000, 2))
+  expect_equal(N[1], 2000)                       # generation 0 at the requested size
+  expect_equal(length(unique(N[2:4])), 1)        # generations G-3..G-1 enlarged together
   # realized cross-mate correlations hit the target
   re <- gs[statistic == "mate_cor_mating_phenotype"]; tg <- gs[statistic == "mate_cor_target"]
   expect_lt(max(abs(re$value - tg$value)), 0.002)
