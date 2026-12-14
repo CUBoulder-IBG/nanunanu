@@ -168,6 +168,6 @@ List am_swap_cpp(NumericMatrix Zm, NumericMatrix Zf, NumericMatrix Rt, IntegerVe
   int still_related = 0;
   if (avoid_inbreeding) for (int i = 0; i < n; ++i) if (related_pair(relM, i, relF, perm[i])) ++still_related;
   return List::create(_["perm"] = perm, _["max_dev"] = mx / n, _["iterations"] = (double)it,
-                      _["accepted"] = (double)accepted, _["repaired"] = repaired,
+                      _["accepted"] = (double)accepted, _["repaired"] = repaired, _["unresolved"] = unresolved,
                       _["related_remaining"] = still_related);
 }
