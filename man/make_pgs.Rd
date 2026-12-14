@@ -20,14 +20,25 @@ make_pgs(
 \arguments{
 \item{sim}{An \code{etfd_sim} object or the output directory of a run.}
 
-\item{weights}{\code{"population"} (held-out population GWAS slopes, which
-include indirect effects, assortative-mating and stratification signal),
-\code{"direct"} (true direct effects) or \code{"true"} (true direct
-effects without added noise).}
+\item{weights}{Which per-CV weights to use. All three use only the observed
+(PGS-tagged) CVs; the latent CVs never enter a PGS.
+\itemize{
+  \item \code{"population"}: slopes from the held-out population GWAS,
+    which include indirect (e.g. vertical-transmission), assortative-mating
+    and stratification signal. Noise is added to these weights until the
+    PGS R-squared in the target generation equals \code{r2}.
+  \item \code{"direct"}: the true direct effects of the observed CVs, with
+    noise added until the PGS R-squared equals \code{r2}.
+  \item \code{"true"}: the true direct effects with no added noise, so the
+    PGS equals (up to scaling) the additive genetic value of the observed
+    CVs: it captures all of the observed-CV component (\code{Aobs}) and none
+    of the latent one (\code{Alat}). \code{r2} is ignored.
+}}
 
-\item{r2}{Target R-squared of dPGS on the phenotype in the target generation,
-one value per trait. Required for \code{"population"} and \code{"direct"};
-noise is added to the weights until the target is met.}
+\item{r2}{Target R-squared of dPGS on the phenotype in the target generation
+(sampled offspring), one value per trait. Required for \code{"population"}
+and \code{"direct"}; it cannot exceed the R-squared the weights reach with
+no added noise (reported in the error message if it does).}
 
 \item{noise_cor}{Correlation of the added weight noise across traits
 (like overlapping GWAS samples): a single number for 2 traits, three for 3.}
