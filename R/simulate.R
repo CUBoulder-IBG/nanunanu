@@ -1,0 +1,285 @@
+# simulate(): run a specification -------------------------------------------
+
+#' Run a simulation
+#'
+#' \code{simulate()} is the \code{stats::simulate} generic; ETFD.PGS adds
+#' methods for a spec file path (character) and for an \code{etfd_spec}, so
+#' \code{stats::simulate()} keeps working for model objects.
+#'
+#' The spec is always validated first; nothing runs if there are problems.
+#'
+#' @param object Path to a YAML spec file, or an \code{etfd_spec}.
+#' @param nsim Optional number of replicates (overrides \code{replicates: number}).
+#' @param seed Optional seed (overrides \code{seed} in the file).
+#' @param override Optional named list overriding settings in the file.
+#' @param quiet Suppress progress messages.
+#' @param ... Unused.
+#' @return An object of class \code{etfd_sim} describing the output files.
+#' @name simulate
+#' @export
+simulate.character <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE, ...) {
+  .simulate_impl(object, nsim, seed, override, quiet)
+}
+
+#' @rdname simulate
+#' @export
+simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE, ...) {
+  .simulate_impl(object, nsim, seed, override, quiet)
+}
+
+.simulate_impl <- function(object, nsim, seed, override, quiet) {
+  ov <- override %||% list()
+  if (!is.null(nsim)) ov$replicates$number <- as.integer(nsim)
+  if (!is.null(seed)) ov$seed <- seed
+  if (length(ov) == 0) ov <- NULL
+  spec <- read_spec(object, ov)
+  model <- attr(spec, "model")
+  pv <- preview(spec, print = FALSE)
+
+  outdir <- spec$output$directory
+  if (dir.exists(outdir) && length(list.files(outdir)) > 0 && !spec$output$overwrite)
+    stop(sprintf("Output directory '%s' already exists and is not empty; nothing was run. Choose another 'output: directory' or set 'output: overwrite: true'.", outdir), call. = FALSE)
+  dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
+
+  seed_used <- if (identical(spec$seed, "random")) sample.int(.Machine$integer.max, 1) else spec$seed
+  set.seed(seed_used)
+  nrep <- spec$replicates$number
+  rep_seeds <- sample.int(.Machine$integer.max, nrep)
+
+  w <- attr(spec, "warnings")
+  .cat("ETFD.PGS ", .pkg_version(), ": ", if (nzchar(spec$title)) spec$title else attr(spec, "file"), "\n", quiet = quiet)
+  if (length(w)) .cat(paste0("  WARNING ", w, "\n"), quiet = quiet)
+  .cat(sprintf("  %d replicate%s, seed %d, estimated %s per replicate\n", nrep, if (nrep > 1) "s" else "",
+               seed_used, .fmt_time(pv$time$seconds_per_rep)), quiet = quiet)
+
+  write_resolved_spec(spec, file.path(outdir, "resolved_spec.yml"),
+                      extra = list(seed_used = seed_used, replicate_seeds = rep_seeds,
+                                   package_version = .pkg_version()))
+  dirs <- if (nrep == 1) outdir else file.path(outdir, sprintf("rep%03d", seq_len(nrep)))
+  run <- function(r) .run_one(spec, model, pv$traj, dirs[r], rep_seeds[r], quiet = quiet || nrep > 1)
+  cores <- min(spec$replicates$cores, nrep)
+  t0 <- Sys.time()
+  if (cores > 1 && .Platform$OS.type == "unix") {
+    reps <- parallel::mclapply(seq_len(nrep), run, mc.cores = cores, mc.preschedule = FALSE)
+  } else {
+    reps <- lapply(seq_len(nrep), function(r) {
+      if (nrep > 1) .cat(sprintf("  replicate %d of %d\n", r, nrep), quiet = quiet)
+      run(r)
+    })
+  }
+  errs <- vapply(reps, function(z) inherits(z, "try-error") || inherits(z, "error"), logical(1))
+  if (any(errs)) stop("Replicate(s) ", paste(which(errs), collapse = ", "), " failed: ",
+                      as.character(reps[[which(errs)[1]]]), call. = FALSE)
+  el <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  .cat(sprintf("Done in %s. Output: %s\n", .fmt_time(el), normalizePath(outdir)), quiet = quiet)
+  sim <- structure(list(directory = normalizePath(outdir), replicates = reps, seed = seed_used,
+                        spec = spec, elapsed = el), class = "etfd_sim")
+  invisible(sim)
+}
+
+# One replicate ---------------------------------------------------------------
+.run_one <- function(spec, model, traj, dir, seed, quiet = FALSE) {
+  dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+  set.seed(seed)
+  t0 <- Sys.time()
+  plan <- model$plan; G <- model$G
+  logf <- file.path(dir, "log.txt")
+  logl <- c(sprintf("ETFD.PGS %s replicate run, seed %d, started %s", .pkg_version(), seed, format(t0)))
+  ctx <- new.env(); ctx$next_id <- 0
+  eff <- .make_effects(spec, model)
+  gen <- .make_gen0(spec, model, eff, ctx, plan$sizes[1])
+  summ <- list(.gen_summary(gen, 0, model, eff))
+  gp <- NULL; par <- NULL; last_counts <- NULL; last_couples <- NULL
+  cm <- if (model$strat) spec$stratification$cross_mating else 0
+  for (g in seq_len(G)) {
+    Rt <- model$R * model$rscale[g]
+    mt <- .mate(gen, model, Rt, cm)
+    summ[[length(summ) + 1]] <- .mating_summary(gen, mt, g - 1, Rt)
+    rp <- .reproduce(gen, mt$couples, model, eff, plan$sizes[g + 1], ctx)
+    logl <- c(logl, sprintf("generation %d: N = %d, couples = %d, unmated = %d, max mating deviation = %.5f, related couples = %d",
+                            g - 1, gen$n, mt$stats["n_couples"], mt$stats["n_unmated"],
+                            mt$stats["max_dev"], mt$stats["related_remaining"]))
+    if (!quiet) .cat(sprintf("\r  generation %d of %d", g, G))
+    gp <- par; par <- gen; gen <- rp$child
+    last_counts <- rp$counts; last_couples <- mt$couples
+    summ[[length(summ) + 1]] <- .gen_summary(gen, g, model, eff)
+  }
+  if (!quiet) .cat("\n")
+  tgt <- gen
+
+  # sample families and the held-out GWAS sample ----------------------------
+  smp <- .sample_nuclear(spec, par, tgt, last_couples, last_counts)
+  if (smp$heldout_short > 0)
+    logl <- c(logl, sprintf("WARNING: only %d held-out GWAS individuals were available (requested %d)",
+                            length(smp$heldout_rows), spec$gwas$n_heldout))
+  data <- .family_table(spec, model, par, tgt, smp)
+  gw <- .gwas(tgt, smp$heldout_rows, model, eff)
+
+  # realized and expected SEM-PGS parameters ---------------------------------
+  Qr <- .realized_obs_cov(par, tgt, model, eff)
+  Pr <- sempgs_params(Qr, model$traits)
+  Qe <- .expected_obs_cov(traj)
+  Pe <- sempgs_params(Qe, model$traits)
+  pr <- .params_long(Pr, "realized"); pe <- .params_long(Pe, "expected")
+  params <- merge(pe[, c("parameter", "row", "col", "value")], pr[, c("parameter", "row", "col", "value")],
+                  by = c("parameter", "row", "col"), suffixes = c("_expected", "_realized"), sort = FALSE)
+  inputs <- .input_params(model)
+  params <- rbind(params, inputs)
+
+  # write -------------------------------------------------------------------
+  fmt <- spec$output$format
+  files <- list()
+  files$data <- .write_table(data, file.path(dir, "data"), fmt)
+  gs <- do.call(rbind, summ)
+  files$generation_summary <- .write_table(gs, file.path(dir, "generation_summary"), "csv")
+  files$parameters <- .write_table(params, file.path(dir, "sempgs_parameters"), "csv")
+  files$gwas <- .write_table(gw, file.path(dir, "gwas_sumstats"), "csv")
+  files$effects <- .write_table(.effects_table(eff, model), file.path(dir, "cv_effects"), "csv")
+  if (spec$output$save_haplotypes) {
+    files$haplotypes <- file.path(dir, "haplotypes.rds")
+    saveRDS(.hap_bundle(gp, par, tgt, smp, eff, model), files$haplotypes)
+  }
+  el <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  logl <- c(logl, sprintf("finished in %.1f seconds", el))
+  writeLines(logl, logf); files$log <- logf
+  list(directory = normalizePath(dir), files = files, seed = seed, elapsed = el,
+       n_people = nrow(data), parameters = params)
+}
+
+# Nuclear-family sample (stage 1 design) --------------------------------------
+.sample_nuclear <- function(spec, par, tgt, couples, counts) {
+  has <- which(counts > 0)
+  nf <- spec$n_families; nh <- spec$gwas$n_heldout
+  if (length(has) < nf)
+    stop(sprintf("only %d couples had children in the last generation; %d families were requested", length(has), nf), call. = FALSE)
+  fam <- if (length(has) == nf) has else sample(has, nf)
+  rest <- setdiff(has, fam)
+  ho <- if (length(rest) <= nh) rest else sample(rest, nh)
+  first <- cumsum(c(1, counts))[-(length(counts) + 1)]
+  child_rows <- lapply(fam, function(cpl) first[cpl] + seq_len(counts[cpl]) - 1)
+  ho_rows <- vapply(ho, function(cpl) first[cpl] + sample.int(counts[cpl], 1) - 1, numeric(1))
+  list(fam_couples = couples[fam, , drop = FALSE], child_rows = child_rows,
+       heldout_rows = as.integer(ho_rows), heldout_short = max(0, nh - length(ho)))
+}
+
+.family_table <- function(spec, model, par, tgt, smp) {
+  nf <- nrow(smp$fam_couples)
+  G <- model$G
+  pr <- c(rbind(smp$fam_couples$m, smp$fam_couples$f))
+  cr <- unlist(smp$child_rows)
+  nkid <- lengths(smp$child_rows)
+  row_tab <- function(gen, rows, role, famid, generation, spouse) {
+    d <- data.frame(Famid = famid, ID = gen$id[rows], Father.ID = gen$father[rows],
+                    Mother.ID = gen$mother[rows], Spouse.ID = spouse, role = role,
+                    generation = generation, male = gen$male[rows])
+    if (model$strat) { d$pop <- gen$pop[rows]; d$ancestry_pop1 <- gen$anc[rows] }
+    cbind(d, gen$Y[rows, , drop = FALSE], gen$comp[rows, , drop = FALSE],
+          gen$MP[rows, , drop = FALSE], gen$PP[rows, , drop = FALSE])
+  }
+  spouse_p <- c(rbind(par$id[smp$fam_couples$f], par$id[smp$fam_couples$m]))
+  dp <- row_tab(par, pr, rep(c("father", "mother"), nf), rep(seq_len(nf), each = 2), G - 1, spouse_p)
+  dc <- row_tab(tgt, cr, "offspring", rep(seq_len(nf), nkid), G, 0)
+  d <- rbind(dp, dc)
+  d <- d[order(d$Famid, match(d$role, c("father", "mother", "offspring"))), ]
+  rownames(d) <- NULL
+  # note: parents' Father.ID/Mother.ID refer to grandparents, who are not rows
+  # in this design but whose haplotypes are saved for make_pgs()
+  data.table::as.data.table(d)
+}
+
+# Held-out GWAS -------------------------------------------------------------
+.gwas <- function(tgt, rows, model, eff) {
+  M <- eff$obs$M; n <- length(rows)
+  Y <- tgt$Y[rows, , drop = FALSE]
+  Z1 <- cbind(1, tgt$male[rows])
+  Z2 <- if (model$strat) cbind(Z1, tgt$anc[rows]) else NULL
+  resid <- function(A, Z) A - Z %*% solve(crossprod(Z), crossprod(Z, A))
+  out <- list()
+  chunks <- split(seq_len(M), ceiling(seq_len(M) / 200))
+  for (adj in c(FALSE, TRUE)) {
+    if (adj && is.null(Z2)) next
+    Z <- if (adj) Z2 else Z1
+    Yr <- resid(Y, Z)
+    res <- lapply(chunks, function(cols) {
+      X <- dosage_cpp(tgt$Hop, tgt$Hom, rows, as.integer(cols))
+      fr <- colMeans(X) / 2
+      Xr <- resid(X, Z)
+      sxx <- colSums(Xr^2)
+      do.call(rbind, lapply(seq_len(model$k), function(j) {
+        b <- colSums(Xr * Yr[, j]) / sxx
+        rv <- (sum(Yr[, j]^2) - b^2 * sxx) / (n - 1 - ncol(Z))
+        data.frame(cv = cols, trait = model$traits[j], freq = fr, beta = b, se = sqrt(rv / sxx))
+      }))
+    })
+    r <- do.call(rbind, res)
+    if (adj) { names(r)[names(r) == "beta"] <- "beta_adj"; names(r)[names(r) == "se"] <- "se_adj"; r$freq <- NULL }
+    out[[length(out) + 1]] <- r
+  }
+  g <- out[[1]]
+  if (length(out) == 2) g <- merge(g, out[[2]], by = c("cv", "trait"), sort = FALSE)
+  g$n <- n
+  g[order(g$trait, g$cv), ]
+}
+
+# Realized trio observables in the full target generation ---------------------
+.realized_obs_cov <- function(par, tgt, model, eff) {
+  fr <- tgt$father_row; mr <- tgt$mother_row
+  sc <- function(H, A) if (is.null(H) || nrow(A) == 0) matrix(0, length(fr), model$k) else score_haps_cpp(H, A)
+  ao <- eff$obs$alpha; al <- eff$lat$alpha
+  Tp <- sc(tgt$Hop, ao); Tm <- sc(tgt$Hom, ao)
+  Gf <- sc(par$Hop, ao) + sc(par$Hom, ao)
+  NTp <- Gf[fr, , drop = FALSE] - Tp; NTm <- Gf[mr, , drop = FALSE] - Tm
+  if (eff$lat$M > 0) {
+    LTp <- sc(tgt$Hlp, al); LTm <- sc(tgt$Hlm, al)
+    Gl <- sc(par$Hlp, al) + sc(par$Hlm, al)
+    LNTp <- Gl[fr, , drop = FALSE] - LTp; LNTm <- Gl[mr, , drop = FALSE] - LTm
+  } else {
+    LTp <- LTm <- LNTp <- LNTm <- matrix(0, tgt$n, model$k)
+  }
+  Fi <- (match("F", model$types) - 1) * model$k + seq_len(model$k)
+  vars <- list(Yo = tgt$Y, Yf = par$Y[fr, , drop = FALSE], Ym = par$Y[mr, , drop = FALSE],
+               Fo = tgt$comp[, Fi, drop = FALSE], Tp = Tp, Tm = Tm, NTp = NTp, NTm = NTm,
+               LTp = LTp, LTm = LTm, LNTp = LNTp, LNTm = LNTm)
+  X <- do.call(cbind, vars)
+  colnames(X) <- unlist(lapply(names(vars), function(n) paste0(n, "_", model$traits)))
+  Q <- .pcov(X)
+  Q
+}
+
+.input_params <- function(model) {
+  tr <- model$traits
+  mk <- function(M, nm, rn = tr, cn = tr) {
+    data.frame(parameter = nm, row = rep(rn, ncol(M)), col = rep(cn, each = nrow(M)),
+               value_expected = as.vector(M), value_realized = NA_real_)
+  }
+  rbind(mk(.diagm(model$delta), "delta (input)"), mk(.diagm(model$a), "a (input)"),
+        mk(model$Rg / 2, "k = j (input, base haplotypic variance)"),
+        mk(model$fp, "f_paternal (input)", tr, colnames(model$fp)),
+        mk(model$fm, "f_maternal (input)", tr, colnames(model$fm)),
+        mk(model$R, "r_mate target (input)", rownames(model$R), colnames(model$R)))
+}
+
+.effects_table <- function(eff, model) {
+  mk <- function(set, nm) {
+    if (set$M == 0) return(NULL)
+    d <- data.frame(cv = seq_len(set$M), set = nm, maf_base = set$maf)
+    if (ncol(set$freq) == 2) { d$freq_pop1 <- set$freq[, 1]; d$freq_pop2 <- set$freq[, 2] }
+    al <- set$alpha; colnames(al) <- paste0("alpha_", model$traits)
+    cbind(d, al)
+  }
+  rbind(mk(eff$obs, "observed"), mk(eff$lat, "latent"))
+}
+
+# Everything make_pgs() needs: observed-CV haplotypes for the sample, their
+# parents and the sampled parents' parents; base frequencies; true effects.
+.hap_bundle <- function(gp, par, tgt, smp, eff, model) {
+  pr <- sort(unique(c(smp$fam_couples$m, smp$fam_couples$f)))
+  cr <- sort(unlist(smp$child_rows))
+  gpr <- sort(unique(c(par$father_row[pr], par$mother_row[pr])))
+  take <- function(gen, rows) list(id = gen$id[rows], father = gen$father[rows], mother = gen$mother[rows],
+                                   Hp = gen$Hop[rows, , drop = FALSE], Hm = gen$Hom[rows, , drop = FALSE])
+  list(target = take(tgt, cr), parents = take(par, pr), grandparents = if (!is.null(gp)) take(gp, gpr),
+       target_Y = tgt$Y[cr, , drop = FALSE],
+       freq = eff$obs$freq, w = eff$w, alpha = eff$obs$alpha, traits = model$traits,
+       strat = model$strat)
+}

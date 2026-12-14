@@ -1,0 +1,5 @@
+^DESIGN\.md$
+^\.git$
+^dev$
+^.*\.Rproj$
+^\.Rproj\.user$

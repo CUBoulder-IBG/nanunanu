@@ -1,0 +1,17 @@
+traits: [a, b]
+n_families: 1000
+variance: {A_observed: [0.15, 0.10], A_latent: [0.35, 0.30]}
+correlation: {A: 0.3, E: 0.2}
+mating:
+  phenotype: custom
+  weights:
+    soc: {F_a: 1, E_a: 1, F_b: 0.5}
+    gen: {Aobs_b: 1, Alat_b: 1, E_b: 0.5}
+  r: [[0.3, 0.1], [0.0, 0.2]]
+vt:
+  parenting: social
+  f_paternal: [[0.10, 0.05], [0.00, 0.15]]
+  f_maternal: [[0.20, 0.00], [0.10, 0.10]]
+population: {size: 20000, generations: 12}
+genetics: {n_cv_observed: 300, n_cv_latent: 300}
+gwas: {n_heldout: 1000}

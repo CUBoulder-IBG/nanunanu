@@ -1,0 +1,25 @@
+title: "Bivariate SEM-PGS check"
+traits: [edu, height]
+n_families: 1000
+seed: 42
+variance:
+  A_observed: [0.10, 0.20]
+  A_latent:   [0.30, 0.40]
+correlation:
+  A: 0.2
+  E: 0.1
+mating:
+  r: [[0.30, 0.10],
+      [0.05, 0.25]]
+vt:
+  f: [[0.15, 0.05],
+      [0.10, 0.10]]
+population:
+  size: 20000
+  generations: 12
+genetics: {n_cv_observed: 500, n_cv_latent: 500}
+gwas:
+  n_heldout: 1000
+output:
+  directory: out_s1
+  overwrite: true

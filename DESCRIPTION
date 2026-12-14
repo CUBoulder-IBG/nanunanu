@@ -1,0 +1,22 @@
+Package: ETFD.PGS
+Type: Package
+Title: Forward-Time Simulation of Extended Twin-Family, Adoption and Polygenic Score Data
+Version: 0.1.0
+Authors@R: person("Matthew C.", "Keller", email = "matthew.c.keller@gmail.com",
+    role = c("aut", "cre"))
+Description: Simulates populations forward in time under multivariate assortative
+    mating, vertical transmission and (optionally) population stratification,
+    with causal variants split into those tagged by a polygenic score (observed)
+    and those that are not (latent). Produces family data (nuclear families in
+    this version; extended twin-family, family and adoption designs are planned),
+    held-out GWAS summary statistics, haplotypic polygenic scores, and the
+    expected and realized values of SEM-PGS parameters. Simulations are specified
+    in a single YAML file that is validated before anything runs.
+License: GPL-3
+Encoding: UTF-8
+Depends: R (>= 4.1)
+Imports: Rcpp, yaml, data.table, MASS, stats, utils, parallel
+LinkingTo: Rcpp
+Suggests: testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0

@@ -1,0 +1,168 @@
+# preview(): what the inputs imply, without running a simulation ------------
+
+#' Preview a simulation specification
+#'
+#' Validates the specification and reports, without simulating: settings left
+#' at their defaults, the generation-0 variance decomposition, the projected
+#' trajectory to equilibrium (analytic recursion), feasibility of the mating
+#' targets, dataset and file sizes, and estimated run time and memory.
+#' Returns in well under a second.
+#'
+#' @param spec Path to a YAML spec file or an \code{etfd_spec}.
+#' @param override Optional named list overriding settings in the file.
+#' @param print Print the report (default TRUE).
+#' @return Invisibly, an object of class \code{etfd_preview}.
+#' @export
+preview <- function(spec, override = NULL, print = TRUE) {
+  spec <- read_spec(spec, override)
+  model <- attr(spec, "model")
+  traj <- attr(spec, "trajectory") %||% .expected_trajectory(model)
+  out <- structure(list(spec = spec, model = model, traj = traj,
+                        defaults = .defaults_in_effect(spec),
+                        size = .size_estimate(spec, model),
+                        time = .time_estimate(spec, model)),
+                   class = "etfd_preview")
+  if (print) print(out)
+  invisible(out)
+}
+
+.defaults_in_effect <- function(spec) {
+  important <- c("population$size", "population$generations", "population$growth",
+                 "population$offspring$distribution", "genetics$n_cv_observed",
+                 "genetics$n_cv_latent", "genetics$maf_min", "genetics$maf_max",
+                 "mating$phenotype", "mating$r", "vt$parenting", "vt$f",
+                 "correlation$A", "correlation$E", "gwas$n_heldout", "n_families", "seed")
+  given <- attr(spec, "given")
+  notgiven <- setdiff(important, given)
+  if ("vt$f" %in% notgiven && any(c("vt$f_paternal", "vt$f_maternal") %in% given)) notgiven <- setdiff(notgiven, "vt$f")
+  if (length(spec$traits) == 1) notgiven <- setdiff(notgiven, c("correlation$A", "correlation$E"))
+  vapply(notgiven, function(p) {
+    v <- .get_path(unclass(spec), p)
+    if (is.matrix(v)) v <- if (all(v == 0)) "0 (none)" else paste(round(v, 3), collapse = ", ")
+    if (p == "vt$f" && is.null(v)) v <- "0 (no vertical transmission)"
+    if (p == "mating$r" && identical(v, "0 (none)")) v <- "0 (random mating)"
+    paste0(.path_label(p), " = ", paste(v, collapse = ", "))
+  }, character(1), USE.NAMES = FALSE)
+}
+
+.size_estimate <- function(spec, model) {
+  pl <- model$plan
+  nf <- spec$n_families
+  persons <- nf * (2 + pl$kids_per_family)
+  ncol <- 9 + model$k * (1 + length(model$types)) + model$m + model$p +
+    (if (model$strat) 2 else 0)
+  csv_mb <- persons * ncol * 11 / 1e6
+  Mo <- spec$genetics$n_cv_observed
+  # haplotypes saved: sample + parents of the sampled parents
+  hap_mb <- (persons + 2 * nf) * 2 * Mo / 1e6 * 0.35
+  list(families = nf, persons = round(persons), columns = ncol, csv_mb = csv_mb,
+       hap_mb = hap_mb, heldout = spec$gwas$n_heldout, sizes = pl$sizes,
+       expanded = pl$expanded, need_N = pl$need_N)
+}
+
+# Rough timing model (seconds); constants calibrated on a 2-core cloud machine.
+.time_estimate <- function(spec, model) {
+  pl <- model$plan
+  M <- spec$genetics$n_cv_observed + spec$genetics$n_cv_latent
+  per_person_gen <- 4.4e-8 * M + 1.2e-6 * (1 + (model$m - 1) * 0.6) * any(model$R != 0) + 6e-7
+  tot_person_gens <- sum(pl$sizes)
+  secs <- tot_person_gens * per_person_gen + 1 + 4e-9 * spec$gwas$n_heldout * spec$genetics$n_cv_observed * model$k
+  peak_n <- max(pl$sizes)
+  mem_mb <- (3 * peak_n * (2 * M + 8 * (model$C + model$k + model$m + model$p + 12))) / 1e6 * 1.6
+  list(seconds_per_rep = secs, total_seconds = secs * spec$replicates$number / max(1, min(spec$replicates$cores, spec$replicates$number)),
+       mem_mb = mem_mb)
+}
+
+.fmt_time <- function(s) {
+  if (s < 60) return(sprintf("%.0f seconds", max(1, s)))
+  if (s < 3600) return(sprintf("%.1f minutes", s / 60))
+  sprintf("%.1f hours", s / 3600)
+}
+
+#' @export
+print.etfd_preview <- function(x, ...) {
+  spec <- x$spec; model <- x$model; tr <- model$traits; k <- model$k
+  ttl <- if (nzchar(spec$title)) spec$title else "(untitled simulation)"
+  cat("== ETFD.PGS preview: ", ttl, " ==\n", sep = "")
+  cat("Spec file: ", attr(spec, "file"), "   Traits: ", paste(tr, collapse = ", "),
+      "   Design: ", spec$design, "\n", sep = "")
+
+  w <- attr(spec, "warnings")
+  cat("\n1. Problems\n")
+  if (length(w)) cat(paste0("   WARNING ", w, "\n"), sep = "") else cat("   None found.\n")
+
+  cat("\n2. Settings left at their defaults\n")
+  if (length(x$defaults)) cat(paste0("   ", x$defaults, "\n"), sep = "") else cat("   (none)\n")
+
+  cat("\n3. Generation-0 (base population) variance decomposition; var(Y) = 1 for every trait\n")
+  st <- x$traj$st
+  Sc0 <- st$L %*% x$traj$sigs[[1]] %*% t(st$L)
+  tab <- sapply(seq_len(k), function(j) {
+    v <- sapply(model$types, function(ty) Sc0[st$cidx(ty)[j], st$cidx(ty)[j]])
+    c(v, total = sum(v))
+  })
+  colnames(tab) <- tr
+  rownames(tab) <- c(paste0(model$types, ifelse(model$types == "F", " (implied by vt f)",
+                                                ifelse(model$types == "E", " (remainder)", ""))), "total")
+  print(round(tab, 4))
+  if (k > 1) {
+    VY0 <- st$LyS %*% x$traj$sigs[[1]] %*% t(st$LyS)
+    R0 <- stats::cov2cor(VY0); dimnames(R0) <- list(tr, tr)
+    cat("   Phenotypic correlations at generation 0:\n"); print(round(R0, 3))
+  }
+
+  cat("\n4. Projected trajectory (analytic expectations; no simulation)\n")
+  sm <- x$traj$summary
+  G <- model$G
+  gens <- unique(c(0, 1, 2, 5, 10, G)); gens <- gens[gens <= G]
+  show <- sm[sm$generation %in% gens, c("generation", "trait", "VY", "VA", "VF", "covAF", "h2")]
+  show[, 3:7] <- round(show[, 3:7], 4)
+  print(show, row.names = FALSE)
+  last <- sm[sm$generation == G, ]; prev <- sm[sm$generation == G - 1, ]
+  rel <- max(abs(last$VY - prev$VY) / last$VY)
+  if (rel < 0.002) cat(sprintf("   Equilibrium: reached (VY changes by < 0.2%% in the last generation).\n"))
+  else cat(sprintf("   NOTE: not yet at equilibrium after %d generations (VY still changing by %.1f%% per generation).\n", G, 100 * rel))
+  if (any(model$R != 0)) {
+    traj <- x$traj; last_step <- traj$steps[[G]]
+    cat("   Mating (rows male, columns female): target cross-mate correlations\n")
+    print(round(model$R * model$rscale[G], 3))
+    Mu <- last_step$Mu; dimnames(Mu) <- dimnames(model$R)
+    cat("   Copath mu at the final mating:\n"); print(round(Mu, 4))
+  } else cat("   Mating: random (no assortative mating).\n")
+  if (k > 1) {
+    S0 <- x$traj$sigs[[1]]; SG <- x$traj$sigs[[G + 1]]
+    Aof <- function(S) {
+      Sc <- st$L %*% S %*% t(st$L)
+      i1 <- st$cidx("Aobs"); i2 <- st$cidx("Alat")
+      Sc[i1, i1] + Sc[i2, i2] + Sc[i1, i2] + Sc[i2, i1]
+    }
+    r0 <- stats::cov2cor(Aof(S0)); rG <- stats::cov2cor(Aof(SG))
+    rP <- stats::cov2cor(st$LyS %*% SG %*% t(st$LyS))
+    cat("   Genetic correlation (total A), generation 0 -> ", G, ":\n", sep = "")
+    for (i in 1:(k - 1)) for (j in (i + 1):k)
+      cat(sprintf("     %s-%s: %.3f -> %.3f   (phenotypic correlation at generation %d: %.3f)\n",
+                  tr[i], tr[j], r0[i, j], rG[i, j], G, rP[i, j]))
+  }
+  if (model$strat) cat("   NOTE: with population stratification the projection treats the population as one\n",
+                       "   randomly-mixing group, so it is approximate.\n", sep = "")
+
+  cat("\n5. Dataset size\n")
+  s <- x$size
+  cat(sprintf("   Sampled nuclear families: %s (expected people: %s; %d columns; about %.1f MB as CSV)\n",
+              format(s$families, big.mark = ","), format(s$persons, big.mark = ","), s$columns, s$csv_mb))
+  cat(sprintf("   Held-out GWAS sample: %s unrelated people from the target generation\n",
+              format(s$heldout, big.mark = ",")))
+  cat(sprintf("   Population size by generation: %s\n",
+              paste(format(unique(range(s$sizes)), big.mark = ","), collapse = " to ")))
+  if (s$expanded)
+    cat(sprintf("   NOTE: the last generations are enlarged to %s so the target generation can supply\n   the families and the held-out sample (this does not change expectations).\n",
+                format(s$need_N, big.mark = ",")))
+  cat(sprintf("   Haplotype file (for make_pgs): about %.1f MB\n", s$hap_mb))
+
+  cat("\n6. Run time and memory (rough)\n")
+  tm <- x$time
+  cat(sprintf("   About %s per replicate; %s for %d replicate%s; peak memory about %.0f MB\n",
+              .fmt_time(tm$seconds_per_rep), .fmt_time(tm$total_seconds), spec$replicates$number,
+              if (spec$replicates$number == 1) "" else "s", tm$mem_mb))
+  invisible(x)
+}
