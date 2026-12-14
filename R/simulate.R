@@ -85,6 +85,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   plan <- model$plan; G <- model$G
   logf <- file.path(dir, "log.txt")
   logl <- c(sprintf("ETFD.PGS %s replicate run, seed %d, started %s", .pkg_version(), seed, format(t0)))
+  logl <- c(logl, .enlarge_note(spec, plan))
   ctx <- new.env(); ctx$next_id <- 0
   eff <- .make_effects(spec, model)
   gen <- .make_gen0(spec, model, eff, ctx, plan$sizes[1])
@@ -282,4 +283,23 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
        target_Y = tgt$Y[cr, , drop = FALSE],
        freq = eff$obs$freq, w = eff$w, alpha = eff$obs$alpha, traits = model$traits,
        strat = model$strat)
+}
+
+# Explains, in the log, why the last generations are larger than 'population: size'.
+.enlarge_note <- function(spec, plan) {
+  if (!isTRUE(plan$expanded)) return(character(0))
+  G <- plan$G
+  nominal <- round(plan$N * plan$growth^(0:G))
+  big <- which(plan$sizes > nominal) - 1          # generation numbers
+  big <- big[big < G]
+  if (!length(big)) return(character(0))
+  prev <- min(big) - 1
+  kids <- 2 * plan$sizes[min(big) + 1] / plan$sizes[prev + 1]
+  c(sprintf("NOTE: generation%s %s %s enlarged from %s to %s people so that the target generation (%d) can supply %s sampled families plus %s unrelated held-out GWAS individuals (one per sibship).",
+            if (length(big) > 1) "s" else "", paste(big, collapse = " and "), if (length(big) > 1) "were" else "was",
+            format(nominal[min(big) + 1], big.mark = ","), format(plan$sizes[min(big) + 1], big.mark = ","), G,
+            format(spec$n_families, big.mark = ","), format(spec$gwas$n_heldout, big.mark = ",")),
+    sprintf("      Couples in generation %d therefore had about %.1f children each; those sibships are not in the sample. Enlarging does not change expected variances or covariances.",
+            prev, kids),
+    "      To avoid it, raise 'population: size' or lower 'n_families' or 'gwas: n_heldout'.")
 }
