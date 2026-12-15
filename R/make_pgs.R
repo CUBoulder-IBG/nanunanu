@@ -30,11 +30,9 @@
 #'   \item{\code{"true"} (default)}{Each observed CV is weighted by its true
 #'     direct effect, with no error. This PGS is exactly the genetic value of
 #'     the observed CVs, so it captures all of \code{A_observed} and none of
-#'     \code{A_latent}. It is the PGS assumed by the SEM-PGS model as
-#'     simulated: its true parameters are the ones in
-#'     \code{sempgs_parameters.csv}, and the model's assumptions hold. Use it to
-#'     check that an analysis recovers the truth when everything is as the
-#'     model assumes. \code{r2} is ignored.}
+#'     \code{A_latent}. Its true SEM-PGS parameters are the ones in
+#'     \code{sempgs_parameters.csv}, and all of the model's assumptions hold,
+#'     including those of the multivariate model. \code{r2} is ignored.}
 #'   \item{\code{"direct"}}{The true direct effects plus random error, like a
 #'     PGS from a within-family GWAS of limited size. The error is scaled so
 #'     the PGS explains \code{r2} of the trait's variance. Requires \code{r2}.}
@@ -45,6 +43,38 @@
 #'     assortative-mating-induced correlations between variants, and, with
 #'     stratification, ancestry differences. This is the realistic case.
 #'     Requires \code{r2}.}
+#' }
+#'
+#' @section Which weights for which question:
+#' \describe{
+#'   \item{Does a model recover the truth when its assumptions hold?}{Use
+#'     \code{"true"}. To study a less predictive PGS while keeping every
+#'     assumption satisfied, lower \code{A_observed} (and raise
+#'     \code{A_latent}) in the settings file: the PGS then captures a smaller
+#'     share of the genetic variance, with no error in its weights.}
+#'   \item{How does an imperfect but unbiased PGS behave?}{Use \code{"direct"}
+#'     with \code{r2}. SEM-PGS is built for an imperfect PGS: whatever the PGS
+#'     misses is absorbed by the latent genetic factor, so a noisier PGS simply
+#'     has a smaller \code{delta} and a larger \code{a}. With one trait, the
+#'     model's assumptions still hold. With two or three traits that share
+#'     genetic effects, random error in the weights breaks two assumptions of
+#'     the multivariate model (see "Assumption checks"), so this is also the way
+#'     to measure the bias that causes.}
+#'   \item{What happens with a PGS from an ordinary GWAS?}{Use
+#'     \code{"population"} with \code{r2}: for example, to study population
+#'     stratification (compare \code{gwas_adjust = FALSE} and \code{TRUE}), or
+#'     weights inflated by indirect effects (vertical transmission) and by the
+#'     correlations between variants that assortative mating creates.}
+#'   \item{Is a problem due to how predictive the PGS is, or to what its
+#'     weights contain?}{Build a \code{"direct"} and a \code{"population"} PGS
+#'     with the same \code{r2} (and different labels) from the same simulation.
+#'     Both predict the trait equally well in the target generation, so
+#'     differences in the results come from the systematic content of the
+#'     population-GWAS weights rather than from their noise. The \code{r2}
+#'     must not exceed the maximum of either kind (printed by
+#'     \code{make_pgs()}). Because the GWAS is run once per simulated
+#'     population, use several replicates to separate systematic effects from
+#'     chance.}
 #' }
 #'
 #' @section What "true SEM-PGS parameters" means for an imperfect PGS:
@@ -87,11 +117,13 @@
 #' estimator should recover. With \code{weights = "true"}, the PGS part is
 #' exactly the observed CVs and the latent part exactly the latent CVs, so the
 #' SEM-PGS parameters coincide with the simulation's own input values (for
-#' example, \code{delta} = sqrt(\code{A_observed}) on the default scale). With
-#' noisy weights, the PGS captures less, so the SEM-PGS \code{delta} is
-#' smaller and \code{a} larger, and the latent score contains both the latent
-#' CVs and whatever the noisy weights miss of the observed CVs. Total genetic
-#' variance is the same either way.
+#' example, \code{delta} = sqrt(\code{A_observed}) on the default scale).
+#' With noisy weights the PGS captures less of the genetic value, and the
+#' latent genetic factor of SEM-PGS takes up the rest, as the model intends:
+#' the true \code{delta} for that PGS is smaller and the true \code{a}
+#' larger, and the latent score contains both the latent CVs and whatever the
+#' noisy weights miss of the observed CVs. Total genetic variance is the same
+#' either way.
 #'
 #' The parameters are reported in two ways, in \code{x$truth} and in
 #' \code{pgs_<label>_truth.csv}:
