@@ -55,7 +55,7 @@
 #' (unmeasured) remainder, the "latent genetic score", whose effect is called
 #' \code{a}. The model's parameters are therefore defined relative to a
 #' particular PGS: a better PGS has a larger \code{delta} and a smaller
-#' \code{a}, even though the biology is the same. \code{make_pgs()} uses the
+#' \code{a}, even though the simulated biology is the same. \code{make_pgs()} uses the
 #' same definitions for every PGS:
 #' \itemize{
 #'   \item \code{delta} is the regression, in the base population (generation
@@ -79,10 +79,19 @@
 #'     \code{description} column of the output, and in
 #'     \code{\link{ETFD.PGS-package}}.
 #' }
-#' With \code{weights = "true"} this reproduces the simulated values exactly.
-#' For noisy weights, \code{delta} is smaller, \code{a} larger, and the
-#' latent score includes both the latent CVs and whatever the noisy weights
-#' miss of the observed CVs.
+#' Nothing about the simulated population changes when you build a different
+#' PGS: the genetic effects, the variance components, assortative mating and
+#' vertical transmission are fixed by \code{simulate()}. What changes is how
+#' SEM-PGS divides that same genetic value into a "PGS part" and a "latent
+#' part", and therefore what the model's parameters mean and the values an
+#' estimator should recover. With \code{weights = "true"}, the PGS part is
+#' exactly the observed CVs and the latent part exactly the latent CVs, so the
+#' SEM-PGS parameters coincide with the simulation's own input values (for
+#' example, \code{delta} = sqrt(\code{A_observed}) on the default scale). With
+#' noisy weights, the PGS captures less, so the SEM-PGS \code{delta} is
+#' smaller and \code{a} larger, and the latent score contains both the latent
+#' CVs and whatever the noisy weights miss of the observed CVs. Total genetic
+#' variance is the same either way.
 #'
 #' The parameters are reported in two ways, in \code{x$truth} and in
 #' \code{pgs_<label>_truth.csv}:
@@ -416,7 +425,9 @@ print.etfd_pgs <- function(x, ...) {
   cat("\nr2_*: R-squared of dPGS on the phenotype in the sampled target-generation offspring.\n",
       "delta, a: true SEM-PGS paths for THIS PGS (base population): delta is the effect of the\n",
       "  PGS, a the effect of the latent score (everything in the direct additive genetic value\n",
-      "  that this PGS does not capture). With weights = 'true' these equal the simulated paths.\n", sep = "")
+      "  that this PGS does not capture). These describe how SEM-PGS divides the simulated genetic\n",
+      "  value for this PGS; the simulation itself is the same for every PGS. With weights = 'true'\n",
+      "  they equal the simulation's input values.\n", sep = "")
   cat("\nk: variance (diagonal) and cross-trait covariance of one haplotypic PGS in generation 0,\n",
       "on the scale of these scores (1/2 when the full PGS has variance 1 in generation 0):\n", sep = "")
   print(round(i$k, 4))
