@@ -1,16 +1,48 @@
 # Reading, validating and resolving a specification file -------------------
 
-#' Read and validate a simulation specification
+#' Read and check a settings file
 #'
-#' Reads a YAML specification file, checks every key and value, fills in
-#' defaults, and returns the resolved specification. All problems are
-#' reported together (with line numbers) and nothing is returned if any are
-#' found.
+#' @description
+#' Reads a YAML settings file, checks every setting, fills in defaults for
+#' anything left out, and returns the complete ("resolved") specification.
+#' \code{\link{preview}} and \code{\link{simulate}} call it for you, so you
+#' rarely need it directly; it is useful when you want to inspect or modify a
+#' specification in R.
 #'
-#' @param file Path to a YAML file, or an already resolved \code{etfd_spec}.
+#' @details
+#' \strong{All problems at once.} Rather than stopping at the first mistake,
+#' \code{read_spec()} collects every problem and reports them together, sorted
+#' by line number, so you can fix a file in one pass. Problems include
+#' misspelled or unknown settings (with a "did you mean" suggestion), values
+#' of the wrong type or outside their allowed range, matrices of the wrong
+#' size, and combinations that cannot work: for example variance components
+#' that add up to more than 1 (leaving a negative unique-environment
+#' variance), or mating targets that no population could reach (correlations
+#' that are impossible given the traits' correlations, or that make the
+#' variance grow without limit over generations).
+#'
+#' \strong{A note on YAML.} YAML is a simple text format: \code{key: value},
+#' with indentation showing nesting and \code{[a, b]} for lists. One trap: YAML
+#' reads the unquoted words \code{y, n, yes, no, on, off, true, false} as
+#' yes/no values, so a trait called \code{y} must be written \code{"y"}.
+#' \code{read_spec()} tells you when this has happened.
+#'
+#' \strong{Warnings} (for example a unique-environment variance below 0.01, or
+#' a setting that has no effect given the others) do not stop anything but are
+#' shown by \code{preview()} and at the start of \code{simulate()}.
+#'
+#' @param file The path of a YAML file, or a specification already returned
+#'   by \code{read_spec()} (returned unchanged unless \code{override} is
+#'   given).
 #' @param override Optional named list of settings that replace those in the
-#'   file (for parameter sweeps), e.g. \code{list(mating = list(r = 0.3))}.
-#' @return An object of class \code{etfd_spec}.
+#'   file, nested like the file, for example
+#'   \code{list(mating = list(r = 0.3), seed = 7)}. Handy for running one file
+#'   with several values of a parameter.
+#' @return An object of class \code{etfd_spec}: a nested list of every
+#'   setting, with the model derived from it attached as an attribute.
+#'   Printing it shows the settings.
+#' @seealso \code{\link{write_template}} for a commented file listing every
+#'   setting; \code{\link{write_resolved_spec}}.
 #' @export
 read_spec <- function(file, override = NULL) {
   if (inherits(file, "etfd_spec")) {
@@ -32,6 +64,9 @@ read_spec <- function(file, override = NULL) {
   if (!is.list(raw) || is.null(names(raw)))
     stop(sprintf("Spec file '%s' must contain 'key: value' settings at the top level.", src),
          call. = FALSE)
+  # 'run_info' is written by simulate() into resolved_spec.yml as a record of
+  # the run; it is not a setting and is ignored when the file is read back.
+  raw$run_info <- NULL
   user <- raw
   if (!is.null(override)) {
     if (!is.list(override)) stop("'override' must be a named list.", call. = FALSE)
@@ -275,6 +310,9 @@ read_spec <- function(file, override = NULL) {
 .parse_leaf <- function(val, sch, path, k, log) {
   bad <- function(msg) { .err(log, path, msg); NULL }
   type <- sch$type
+  # YAML returns a list when a flat sequence mixes integers and decimals ([0, 0.2])
+  if (is.list(val) && length(val) && all(vapply(val, function(e) is.numeric(e) && length(e) == 1, logical(1))))
+    val <- unlist(val)
   rng <- function(x) {
     if (!is.null(sch$min) && any(x < sch$min)) return(paste0("must be >= ", sch$min))
     if (!is.null(sch$max) && any(x > sch$max)) return(paste0("must be <= ", sch$max))
@@ -326,6 +364,11 @@ read_spec <- function(file, override = NULL) {
     },
     traitnames = {
       if (is.null(val)) return(bad("is required: give 1 to 3 trait names, e.g. traits: [edu, height]"))
+      if (is.list(val) && any(vapply(val, is.logical, logical(1))) || is.logical(val))
+        return(bad(paste0("one of the names was read as TRUE/FALSE. The YAML format treats unquoted ",
+                          "y, n, yes, no, on, off, true and false as yes/no values; put such names in quotes, ",
+                          "e.g. traits: [x, \"y\"]")))
+      if (is.list(val)) val <- unlist(val)
       if (!is.character(val) && !is.numeric(val)) return(bad("must be a list of 1 to 3 names"))
       val <- as.character(unlist(val))
       if (length(val) < 1 || length(val) > 3) return(bad(paste0("must contain 1 to 3 names (got ", length(val), ")")))
@@ -468,10 +511,22 @@ print.etfd_spec <- function(x, ...) {
   invisible(x)
 }
 
-#' Write the resolved specification (all defaults filled in) to a YAML file
-#' @param spec An \code{etfd_spec}.
-#' @param file Output path.
-#' @param extra Named list of additional fields (e.g., the seed actually used).
+#' Write a complete settings file, with every default filled in
+#'
+#' @description
+#' Writes a checked specification back to a YAML file, including every
+#' setting that took its default value. \code{\link{simulate}} does this
+#' automatically (as \code{resolved_spec.yml} in the output directory, with the
+#' seed actually used), so that a run is fully documented and can be repeated
+#' exactly even if defaults change in a later version of the package.
+#'
+#' @param spec A specification returned by \code{\link{read_spec}}.
+#' @param file Path of the file to write.
+#' @param extra Optional named list recorded under \code{run_info} at the end
+#'   of the file (ignored when the file is read back). If it contains
+#'   \code{seed_used}, that value also replaces \code{seed}, so the file
+#'   reproduces the run.
+#' @return The file path, invisibly.
 #' @export
 write_resolved_spec <- function(spec, file, extra = list()) {
   x <- unclass(spec)
@@ -481,12 +536,16 @@ write_resolved_spec <- function(spec, file, extra = list()) {
     if (is.list(z)) return(lapply(z, tomat))
     z
   }
+  if (length(x$traits) == 1) x$correlation <- NULL   # not a setting for one trait
   x <- tomat(x)
-  for (nm in names(extra)) x[[nm]] <- extra[[nm]]
+  if (!is.null(extra$seed_used)) x$seed <- extra$seed_used
+  if (length(extra)) x$run_info <- extra
   hdr <- c(paste0("# Resolved ETFD.PGS specification (package version ", .pkg_version(), ")"),
            paste0("# Written ", format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z"),
                   " from '", attr(spec, "file"), "'"),
-           "# All defaults are filled in; running this file reproduces the simulation exactly.", "")
+           "# All defaults are filled in and 'seed' is the seed actually used, so running this",
+           "# file reproduces the simulation exactly (choose a new output directory, or set",
+           "# overwrite: true). 'run_info' at the end is a record only and is ignored when read.", "")
   writeLines(c(hdr, yaml::as.yaml(x)), file)
   invisible(file)
 }

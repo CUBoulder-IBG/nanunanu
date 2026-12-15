@@ -56,3 +56,20 @@ test_that("an infeasible mating target is caught before running", {
                     "mating: {r: [[0.9, 0.9], [0.9, 0.9]]}"))
   expect_error(read_spec(f), "impossible")
 })
+
+test_that("YAML yes/no words as trait names give a clear message; mixed numeric lists parse", {
+  f <- write_spec(c("traits: [x, y]"))
+  expect_error(read_spec(f), "read as TRUE/FALSE")
+  f2 <- write_spec(c("traits: [x, z]", "variance: {A_observed: [0, 0.2], A_latent: [0.3, 0.3]}"))
+  s <- read_spec(f2)
+  expect_equal(s$variance$A_observed, c(0, 0.2))
+})
+
+test_that("resolved_spec.yml can be read back (run_info is ignored, seed is the one used)", {
+  f <- write_spec(c("traits: [x]", "seed: random"))
+  s <- read_spec(f)
+  out <- tempfile(fileext = ".yml")
+  write_resolved_spec(s, out, extra = list(seed_used = 123L, package_version = "x"))
+  s2 <- read_spec(out)
+  expect_equal(s2$seed, 123)
+})

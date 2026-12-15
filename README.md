@@ -28,8 +28,14 @@ library(ETFD.PGS)
 write_template("my_sim.yml")      # fully commented; edit it
 preview("my_sim.yml")             # instant: checks + what the inputs imply
 sim <- simulate("my_sim.yml")     # runs (validates first)
-pgs <- make_pgs(sim, weights = "population", r2 = c(0.05, 0.03))
+pgs  <- make_pgs(sim)             # perfect PGS: the SEM-PGS model as simulated
+gwas <- make_pgs(sim, weights = "population", r2 = c(0.05, 0.03), label = "gwas")
+gwas                              # summary, true delta/a for THIS PGS, assumption checks
 ```
+
+Help pages are written for people new to these models: start with `?ETFD.PGS`
+(overview, glossary, output files), then `?simulate`, `?preview` and
+`?make_pgs`.
 
 * All problems in a spec file are reported together, with line numbers and
   suggested fixes, before anything runs.
@@ -47,9 +53,11 @@ pgs <- make_pgs(sim, weights = "population", r2 = c(0.05, 0.03))
 | `generation_summary.csv` | Means, variances and covariances of all components each generation; target and realized cross-mate correlations |
 | `gwas_sumstats.csv` | Held-out GWAS of each trait on each observed CV (and ancestry-adjusted, with stratification) |
 | `cv_effects.csv` | Allele frequencies and true effects of every CV |
-| `haplotypes.rds` | Phased observed-CV haplotypes used by `make_pgs()` |
-| `resolved_spec.yml` | The full specification actually run, with the seed |
+| `haplotypes.rds` | Phased observed- and latent-CV haplotypes (sample, parents, grandparents) used by `make_pgs()` |
+| `resolved_spec.yml` | The full specification actually run, with the seed; re-running it reproduces the run |
+| `log.txt` | What happened each generation, with notes |
 | `pgs_<label>.csv` | Written by `make_pgs()`: `dPGS`, `PGS_Tp`, `PGS_Tm`, `PGS_NTp`, `PGS_NTm` per trait; merge by `ID` |
+| `pgs_<label>_truth.csv` | Written by `make_pgs()`: true SEM-PGS parameters for that PGS (expected and realized in the sample) and assumption checks |
 
 ## Validation
 

@@ -2,20 +2,49 @@
 % Please edit documentation in R/expectations.R
 \name{sempgs_params}
 \alias{sempgs_params}
-\title{SEM-PGS parameters from a covariance matrix of trio observables}
+\title{Compute SEM-PGS parameters from a covariance matrix of family measures}
 \usage{
 sempgs_params(Q, traits)
 }
 \arguments{
-\item{Q}{Covariance matrix with rows/columns named like \code{Yo_trait},
-\code{Tp_trait}, \code{NTm_trait}, ...}
+\item{Q}{A covariance matrix with named rows and columns as described in
+Details.}
 
-\item{traits}{Trait names.}
+\item{traits}{The trait names used in the row and column names.}
+}
+\value{
+A named list of k x k matrices (k = number of traits): \code{VY},
+  \code{VY_parents}, \code{VF}, \code{w}, \code{v}, \code{Omega},
+  \code{Gamma}, \code{thetaT}, \code{thetaNT}, \code{thetaLT},
+  \code{thetaLNT}, \code{hapvar_obs}, \code{gc}, \code{gt},
+  \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
+  \code{mate_cor} and \code{mu}.
 }
 \description{
-Computes the realized (or expected) SEM-PGS quantities from the covariance
-matrix of offspring and parental phenotypes, F, and the transmitted /
-non-transmitted haplotypic scores of observed (PGS) and latent CVs. Matrix
-orientation follows Lyu et al. (2026): rows = downstream (offspring / F /
-paternal), columns = upstream (PGS / maternal).
+Turns a covariance matrix of father-mother-child measures into the
+quantities of the (multivariate) SEM-PGS model: for example \code{w} (how
+strongly the child's family environment covaries with the child's PGS),
+\code{thetaNT} (how strongly the child's trait covaries with the PGS of the
+parental haplotypes the child did not inherit), or \code{gt} (the covariance
+between the father's and mother's haplotypic PGS created by assortative
+mating). ETFD.PGS uses it to report expected and realized parameters; you
+can use it on covariance matrices of your own (for example from a
+simulation you have modified).
+}
+\details{
+Rows and columns of \code{Q} must be named \code{<measure>_<trait>}, with
+these measures for each trait:
+\describe{
+  \item{Yo, Yf, Ym}{Trait of the offspring, father and mother.}
+  \item{Fo}{Offspring family-environment component.}
+  \item{Tp, Tm, NTp, NTm}{Offspring's transmitted and non-transmitted
+    haplotypic PGS from the father (p) and mother (m).}
+  \item{LTp, LTm, LNTp, LNTm}{The same for the latent genetic score.}
+}
+Paternal and maternal quantities are averaged (for example Omega averages
+the father's and the mother's trait-haplotype covariance). Matrix
+orientation follows Lyu et al. (2026): rows are the downstream variable
+(offspring trait, family environment, latent score, or the male spouse) and
+columns the upstream one (PGS, or the female spouse). See
+\code{\link{ETFD.PGS-package}} for what each parameter means.
 }

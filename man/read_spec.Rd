@@ -2,22 +2,55 @@
 % Please edit documentation in R/spec_read.R
 \name{read_spec}
 \alias{read_spec}
-\title{Read and validate a simulation specification}
+\title{Read and check a settings file}
 \usage{
 read_spec(file, override = NULL)
 }
 \arguments{
-\item{file}{Path to a YAML file, or an already resolved \code{etfd_spec}.}
+\item{file}{The path of a YAML file, or a specification already returned
+by \code{read_spec()} (returned unchanged unless \code{override} is
+given).}
 
 \item{override}{Optional named list of settings that replace those in the
-file (for parameter sweeps), e.g. \code{list(mating = list(r = 0.3))}.}
+file, nested like the file, for example
+\code{list(mating = list(r = 0.3), seed = 7)}. Handy for running one file
+with several values of a parameter.}
 }
 \value{
-An object of class \code{etfd_spec}.
+An object of class \code{etfd_spec}: a nested list of every
+  setting, with the model derived from it attached as an attribute.
+  Printing it shows the settings.
 }
 \description{
-Reads a YAML specification file, checks every key and value, fills in
-defaults, and returns the resolved specification. All problems are
-reported together (with line numbers) and nothing is returned if any are
-found.
+Reads a YAML settings file, checks every setting, fills in defaults for
+anything left out, and returns the complete ("resolved") specification.
+\code{\link{preview}} and \code{\link{simulate}} call it for you, so you
+rarely need it directly; it is useful when you want to inspect or modify a
+specification in R.
+}
+\details{
+\strong{All problems at once.} Rather than stopping at the first mistake,
+\code{read_spec()} collects every problem and reports them together, sorted
+by line number, so you can fix a file in one pass. Problems include
+misspelled or unknown settings (with a "did you mean" suggestion), values
+of the wrong type or outside their allowed range, matrices of the wrong
+size, and combinations that cannot work: for example variance components
+that add up to more than 1 (leaving a negative unique-environment
+variance), or mating targets that no population could reach (correlations
+that are impossible given the traits' correlations, or that make the
+variance grow without limit over generations).
+
+\strong{A note on YAML.} YAML is a simple text format: \code{key: value},
+with indentation showing nesting and \code{[a, b]} for lists. One trap: YAML
+reads the unquoted words \code{y, n, yes, no, on, off, true, false} as
+yes/no values, so a trait called \code{y} must be written \code{"y"}.
+\code{read_spec()} tells you when this has happened.
+
+\strong{Warnings} (for example a unique-environment variance below 0.01, or
+a setting that has no effect given the others) do not stop anything but are
+shown by \code{preview()} and at the start of \code{simulate()}.
+}
+\seealso{
+\code{\link{write_template}} for a commented file listing every
+  setting; \code{\link{write_resolved_spec}}.
 }

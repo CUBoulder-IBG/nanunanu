@@ -2,24 +2,68 @@
 % Please edit documentation in R/preview.R
 \name{preview}
 \alias{preview}
-\title{Preview a simulation specification}
+\title{Preview what a settings file implies, without simulating}
 \usage{
 preview(spec, override = NULL, print = TRUE)
 }
 \arguments{
-\item{spec}{Path to a YAML spec file or an \code{etfd_spec}.}
+\item{spec}{The path of a YAML settings file, or a specification already
+checked by \code{\link{read_spec}}.}
 
-\item{override}{Optional named list overriding settings in the file.}
+\item{override}{Optional named list replacing settings in the file, nested
+like the file, for example \code{list(mating = list(r = 0.3))}.}
 
-\item{print}{Print the report (default TRUE).}
+\item{print}{Print the report (default \code{TRUE}).}
 }
 \value{
-Invisibly, an object of class \code{etfd_preview}.
+Invisibly, an object of class \code{etfd_preview} holding the
+  checked specification, the expected trajectory
+  (see \code{\link{expected_trajectory}}), and the size and time estimates.
 }
 \description{
-Validates the specification and reports, without simulating: settings left
-at their defaults, the generation-0 variance decomposition, the projected
-trajectory to equilibrium (analytic recursion), feasibility of the mating
-targets, dataset and file sizes, and estimated run time and memory.
-Returns in well under a second.
+Checks a settings file and, in well under a second, reports what it
+implies. Use it every time you write or change a file, before
+\code{\link{simulate}}: it catches mistakes early and shows whether the
+simulation is the one you had in mind.
+
+The report has six parts:
+\enumerate{
+  \item \strong{Problems.} Every error (with the line number in the file)
+    and every warning. If there are errors nothing else is computed.
+  \item \strong{Settings left at their defaults.} Settings that are not in
+    your file and therefore take their default values, so that nothing
+    happens silently.
+  \item \strong{Generation-0 variance decomposition.} How each trait's
+    variance (1 in generation 0) divides into the observed and latent
+    additive genetic components, the family environment implied by the
+    vertical-transmission paths, the population environment (with
+    stratification) and the unique environment (the remainder). Also the
+    phenotypic correlations between traits.
+  \item \strong{Projected trajectory.} The expected variances over the
+    generations, computed with exact algebra: total variance (VY), additive
+    genetic variance (VA), family-environment variance (VF), their
+    covariance, and heritability. Assortative mating and vertical
+    transmission make these change from generation to generation until an
+    equilibrium is reached; the report says whether equilibrium is reached
+    by the target generation. It also shows the mating targets and the
+    implied copath coefficients, and how the genetic correlation between
+    traits changes.
+  \item \strong{Dataset size.} Number of families and people, file sizes,
+    and whether the last generations will be enlarged (see
+    \code{\link{simulate}}).
+  \item \strong{Run time and memory.} Rough estimates for this computer
+    class.
+}
+Nothing is simulated, and nothing is written to disk.
+}
+\examples{
+\dontrun{
+write_template("my_sim.yml")
+preview("my_sim.yml")
+preview("my_sim.yml", override = list(mating = list(r = 0.5)))
+}
+}
+\seealso{
+\code{\link{read_spec}}, \code{\link{simulate}},
+  \code{\link{expected_trajectory}}.
 }

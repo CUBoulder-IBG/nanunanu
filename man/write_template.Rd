@@ -2,15 +2,34 @@
 % Please edit documentation in R/templates.R
 \name{write_template}
 \alias{write_template}
-\title{Write a fully commented specification template}
+\title{Write a commented settings file to start from}
 \usage{
 write_template(file = "etfd_pgs_spec.yml", overwrite = FALSE)
 }
 \arguments{
-\item{file}{Where to write the template.}
+\item{file}{Where to write the file, for example \code{"my_sim.yml"}.}
 
-\item{overwrite}{Overwrite an existing file.}
+\item{overwrite}{Replace the file if it already exists (default
+\code{FALSE}).}
+}
+\value{
+The file path, invisibly.
 }
 \description{
-Write a fully commented specification template
+Writes a YAML settings file that lists every setting at its default value,
+with a comment explaining each one. Settings are grouped from most to least
+used. Edit the copy (any text editor, or RStudio), check it with
+\code{\link{preview}}, and run it with \code{\link{simulate}}. You only need
+to keep the lines you change: anything you delete takes its default.
+
+The one setting without a default is \code{traits} (one to three trait
+names).
+}
+\examples{
+f <- file.path(tempdir(), "my_sim.yml")
+write_template(f)
+\dontrun{
+file.edit(f)    # opens the file in RStudio
+preview(f)
+}
 }

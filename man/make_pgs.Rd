@@ -2,11 +2,11 @@
 % Please edit documentation in R/make_pgs.R
 \name{make_pgs}
 \alias{make_pgs}
-\title{Make polygenic scores for a simulated dataset}
+\title{Make polygenic scores (and their true SEM-PGS parameters) for a simulation}
 \usage{
 make_pgs(
   sim,
-  weights = c("population", "direct", "true"),
+  weights = c("true", "population", "direct"),
   r2 = NULL,
   noise_cor = 0,
   gwas_adjust = FALSE,
@@ -18,53 +18,216 @@ make_pgs(
 )
 }
 \arguments{
-\item{sim}{An \code{etfd_sim} object or the output directory of a run.}
+\item{sim}{The result of \code{\link{simulate}} or \code{\link{load_sim}},
+or the path of a run's output directory.}
 
-\item{weights}{Which per-CV weights to use. All three use only the observed
-(PGS-tagged) CVs; the latent CVs never enter a PGS.
-\itemize{
-  \item \code{"population"}: slopes from the held-out population GWAS,
-    which include indirect (e.g. vertical-transmission), assortative-mating
-    and stratification signal. Noise is added to these weights until the
-    PGS R-squared in the target generation equals \code{r2}.
-  \item \code{"direct"}: the true direct effects of the observed CVs, with
-    noise added until the PGS R-squared equals \code{r2}.
-  \item \code{"true"}: the true direct effects with no added noise, so the
-    PGS equals (up to scaling) the additive genetic value of the observed
-    CVs: it captures all of the observed-CV component (\code{Aobs}) and none
-    of the latent one (\code{Alat}). \code{r2} is ignored.
-}}
+\item{weights}{\code{"true"} (default), \code{"direct"} or
+\code{"population"}; see the section "Which weights?".}
 
-\item{r2}{Target R-squared of dPGS on the phenotype in the target generation
-(sampled offspring), one value per trait. Required for \code{"population"}
-and \code{"direct"}; it cannot exceed the R-squared the weights reach with
-no added noise (reported in the error message if it does).}
+\item{r2}{For \code{"direct"} and \code{"population"} only: the R-squared
+the full PGS should have with the trait in the target generation, one value
+per trait (for example \code{c(0.05, 0.10)}). Must not exceed what the
+weights reach with no noise.}
 
-\item{noise_cor}{Correlation of the added weight noise across traits
-(like overlapping GWAS samples): a single number for 2 traits, three for 3.}
+\item{noise_cor}{Correlation between traits of the noise added to the
+weights. 0 (default) treats the PGS for different traits as coming from
+independent GWAS; positive values mimic GWAS with overlapping samples. One
+number for 2 traits; three numbers (1-2, 1-3, 2-3) or a matrix for 3.}
 
-\item{gwas_adjust}{Use the ancestry-adjusted GWAS (stratification only).}
+\item{gwas_adjust}{For \code{"population"} with population stratification
+only: use GWAS estimates adjusted for each person's ancestry (removing most
+stratification bias) instead of the unadjusted ones (default \code{FALSE}).}
 
-\item{scale}{\code{"base"} (var(dPGS) = 1 in generation 0; k = 1/2),
-\code{"current_full"} (var(dPGS) = 1 in the target generation) or
-\code{"current_haplotype"} (var of each haplotypic PGS = 1/2 in the target
-generation). The implied k is reported.}
+\item{scale}{\code{"base"} (default), \code{"current_full"} or
+\code{"current_haplotype"}; see "Scaling of the scores".}
 
-\item{label}{Short label used in column and file names (default from
-\code{weights}).}
+\item{label}{A short name (letters, digits, underscores) added to column and
+file names so that several PGS can be kept side by side, for example
+\code{dPGS_noisy_edu}. Defaults to \code{"true"}, \code{"direct"} or
+\code{"pop"}. Use \code{""} for no label.}
 
-\item{replicate}{Which replicate to use when the run has several.}
+\item{replicate}{For runs with several replicates: which one to use.}
 
-\item{seed}{Optional seed for the weight noise.}
+\item{seed}{Optional random seed for the weight noise, so that the same PGS
+can be rebuilt.}
 
-\item{write}{Write \code{pgs_<label>.csv} into the run directory.}
+\item{write}{Write \code{pgs_<label>.csv} (scores) and
+\code{pgs_<label>_truth.csv} (true parameters) into the run directory
+(default \code{TRUE}).}
 }
 \value{
-An object of class \code{etfd_pgs} with the scores and a report.
+An object of class \code{etfd_pgs}, a list with
+\describe{
+  \item{\code{scores}}{A data.table with one row per sampled person:
+    \code{ID}, then \code{dPGS_<label>_<trait>}, \code{PGS_Tp_...},
+    \code{PGS_Tm_...}, \code{PGS_NTp_...} and \code{PGS_NTm_...}. For the
+    sampled parents, T and NT refer to what they received from (and did not
+    receive from) the grandparents.}
+  \item{\code{truth}}{The true parameters for this PGS (see above): a long
+    table with columns \code{parameter}, \code{row}, \code{col},
+    \code{expected} and \code{realized_sample}. Rows labelled
+    \code{CHECK:} are the assumption checks.}
+  \item{\code{info}}{Details: the r2 targeted, reached and maximal; the
+    noise scale; the implied k; \code{delta}, \code{a} and \code{j} for this
+    PGS; the assumption checks (\code{diagnostics}); simple realized
+    PGS statistics in the sample (\code{realized}).}
+  \item{\code{file}, \code{truth_file}}{Paths of the files written.}
+}
+Printing the object gives a plain-language summary.
 }
 \description{
-Builds transmitted / non-transmitted haplotypic PGS and the full (diploid)
-PGS for everyone in the sample, from the haplotypes, GWAS summary
-statistics and true effects saved by \code{simulate()}. The result merges
-with the main data file by \code{ID}.
+Builds polygenic scores (PGS) for everyone in a finished simulation's sample
+and reports the TRUE values of the SEM-PGS parameters for exactly that PGS.
+For every sampled person you get the full score (\code{dPGS}) and the four
+haplotypic scores used by SEM-PGS and related models: transmitted and
+non-transmitted, from the father and from the mother. The scores are
+returned (and written to \code{pgs_<label>.csv}) keyed by \code{ID}, so they
+merge directly with \code{data.csv}.
+
+You can call \code{make_pgs()} several times on the same simulation to get
+PGS of different quality (for example a perfect PGS and a noisy GWAS-based
+one); give each a different \code{label}.
+}
+\section{Which weights? The three choices}{
+
+A PGS is a weighted sum of a person's alleles. Only the "observed" causal
+variants (CVs) are ever used; the "latent" CVs stand for genetic variation
+that no PGS captures.
+\describe{
+  \item{\code{"true"} (default)}{Each observed CV is weighted by its true
+    direct effect, with no error. This PGS is exactly the genetic value of
+    the observed CVs, so it captures all of \code{A_observed} and none of
+    \code{A_latent}. It is the PGS assumed by the SEM-PGS model as
+    simulated: its true parameters are the ones in
+    \code{sempgs_parameters.csv}, and the model's assumptions hold. Use it to
+    check that an analysis recovers the truth when everything is as the
+    model assumes. \code{r2} is ignored.}
+  \item{\code{"direct"}}{The true direct effects plus random error, like a
+    PGS from a within-family GWAS of limited size. The error is scaled so
+    the PGS explains \code{r2} of the trait's variance. Requires \code{r2}.}
+  \item{\code{"population"}}{Effects estimated in an ordinary GWAS of the
+    held-out sample of unrelated people from the target generation, plus
+    random error scaled to reach \code{r2}. Population GWAS estimates also
+    pick up indirect effects (through vertical transmission),
+    assortative-mating-induced correlations between variants, and, with
+    stratification, ancestry differences. This is the realistic case.
+    Requires \code{r2}.}
+}
+}
+
+\section{What "true SEM-PGS parameters" means for an imperfect PGS}{
+
+SEM-PGS splits the additive genetic value into two parts: the part
+captured by the PGS you have, and a latent remainder. The model's parameters
+are therefore defined relative to a particular PGS: a better PGS has a
+larger \code{delta} and a smaller \code{a}, even though the biology is the
+same. \code{make_pgs()} follows the same definitions for every PGS:
+\itemize{
+  \item \code{delta} is the regression, in the base population (generation
+    0), of a trait's direct additive genetic value on that trait's PGS;
+  \item the latent genetic score is what remains of the direct additive
+    genetic value after removing \code{delta} times the PGS. By construction
+    it is uncorrelated with the same trait's PGS in the base population, as
+    SEM-PGS assumes. It is scaled so that its base variance equals the PGS's
+    (j = k, the convention in Lyu et al.), and \code{a} is its effect;
+  \item all other quantities (w, v, Omega, Gamma, thetaT, thetaNT, the
+    haplotypic variances and covariances, ...) are then computed for this
+    PGS and this latent score.
+}
+With \code{weights = "true"} this reproduces the simulated values exactly.
+For noisy weights, \code{delta} is smaller, \code{a} larger, and the
+latent score includes both the latent CVs and whatever the noisy weights
+miss of the observed CVs.
+
+The parameters are reported in two ways, in \code{x$truth} and in
+\code{pgs_<label>_truth.csv}:
+\describe{
+  \item{\code{expected}}{From exact algebra (the state-covariance recursion
+    extended to carry this PGS): the average over infinitely many replicate
+    populations.}
+  \item{\code{realized_sample}}{Computed in the sampled families of this
+    replicate. It differs from \code{expected} by sampling error (and,
+    slightly, because a finite number of CVs is simulated). If you fit
+    SEM-PGS to this sample, these are the values that a perfect estimator
+    would return.}
+}
+Note that \code{sempgs_parameters.csv} (written by \code{simulate}) reports
+realized values in the WHOLE target generation, whereas
+\code{realized_sample} uses only the sampled families, so the two differ
+slightly even for \code{weights = "true"}. For a trait with no latent
+genetic component (\code{A_latent} = 0) and \code{weights = "true"}, all
+latent-score quantities are 0.
+}
+
+\section{Assumption checks}{
+
+With two or three traits, multivariate SEM-PGS makes two assumptions about
+the PGS that a perfect PGS satisfies but a noisy PGS generally does not when
+the traits share genetic effects (a non-zero genetic correlation):
+\enumerate{
+  \item In the base population, each trait's PGS is uncorrelated with every
+    OTHER trait's latent score. (It is uncorrelated with its own trait's
+    latent score by construction.) A noisy PGS for trait 1 misses part of
+    trait 1's genetic value; because the same variants affect trait 2, the
+    missed part is correlated with trait 2's PGS.
+  \item The cross-trait genetic correlation is the same for the PGS part as
+    for the latent part (k12 = j12 on the correlation scale). Noise in the
+    weights that is uncorrelated across traits (\code{noise_cor = 0})
+    lowers the correlation between the two PGS; noise that is correlated
+    across traits (as with overlapping GWAS samples) can raise it.
+}
+The printed summary and \code{x$info$diagnostics} report both in base-
+population correlation units: the correlation between each trait's latent
+score and each other trait's PGS, and the PGS-part genetic correlation minus
+the latent-part genetic correlation. Values near 0 mean the assumptions hold;
+values away from 0 mean that SEM-PGS fitted to this PGS will give somewhat
+biased cross-trait estimates even with infinite data. That bias is a real
+property of using an imperfect PGS, which is exactly what a simulation can
+measure: compare the estimates with the true values in \code{x$truth}.
+}
+
+\section{How noise is added and how r2 is reached}{
+
+For \code{"direct"} and \code{"population"}, normally distributed noise is
+added to every CV's weight. Its size is found numerically so that the
+squared correlation between dPGS and the trait, in the sampled offspring of
+the target generation, equals \code{r2} exactly. Because adding noise can
+only lower the R-squared, \code{r2} cannot exceed the value the weights reach
+without noise; that maximum is reported (and given in the error message if
+\code{r2} is too high). The R-squared is measured in the target generation,
+after assortative mating and vertical transmission have had their effects,
+because that is the generation in which a real PGS would be evaluated.
+}
+
+\section{Scaling of the scores}{
+
+A PGS has no natural units, and SEM-PGS estimates depend on the scale only
+through k. The options are:
+\describe{
+  \item{\code{"base"} (default)}{dPGS has variance 1 in the base population
+    (generation 0), so each haplotypic score has base variance k = 1/2. This
+    matches the SEM-PGS convention. In the target generation the variance is
+    usually larger than 1 because of assortative mating.}
+  \item{\code{"current_full"}}{dPGS has variance 1 in the sampled target
+    generation, as a researcher would usually standardize a real PGS. The
+    implied base k is then less than 1/2 under positive assortative mating;
+    it is reported.}
+  \item{\code{"current_haplotype"}}{each haplotypic score has variance 1/2 in
+    the sampled target generation.}
+}
+Whichever you choose, the true parameters in \code{x$truth} are on the same
+scale as the scores.
+}
+
+\examples{
+\dontrun{
+sim <- simulate("my_sim.yml")
+perfect <- make_pgs(sim)                       # the model's ideal PGS
+noisy   <- make_pgs(sim, weights = "population",
+                    r2 = c(0.05, 0.10), label = "gwas", seed = 1)
+noisy                                          # summary and assumption checks
+subset(noisy$truth, parameter \%in\% c("delta (PGS -> Y path)", "w", "thetaNT"))
+d <- merge(data.table::fread(file.path(sim$directory, "data.csv")),
+           noisy$scores, by = "ID")
+}
 }

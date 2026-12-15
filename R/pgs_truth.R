@@ -1,0 +1,181 @@
+# True SEM-PGS values relative to a particular PGS ---------------------------
+#
+# In SEM-PGS the "observed" genetic factor is, by definition, whatever the PGS
+# in hand captures, and the "latent" factor is the rest of the additive genetic
+# value. With the default (true, noise-free) weights the PGS is exactly the
+# observed-CV genetic value. For any other weights we define the truth the same
+# way the model does:
+#   * delta_PGS: regression (in the base population) of each trait's direct
+#     additive genetic value on that trait's PGS;
+#   * the latent genetic score (LGS): the remainder of the direct additive
+#     genetic value, which is uncorrelated with the same trait's PGS in the base
+#     population by construction, scaled so that j = k (as Lyu et al. recommend);
+#   * a_PGS: the path from that latent score.
+# The expected values of all SEM-PGS quantities are then projected with the
+# state recursion, carrying the PGS haplotypes as extra state; realized values
+# are computed in the sampled families.
+
+# Base-population covariance between genotype scores X %*% W1 and X %*% W2,
+# where rows of W index all CVs (observed then latent), pooled over populations.
+.base_cross <- function(W1, W2, freq, w) {
+  V <- matrix(0, ncol(W1), ncol(W2))
+  mu1 <- matrix(0, length(w), ncol(W1)); mu2 <- matrix(0, length(w), ncol(W2))
+  for (pp in seq_along(w)) {
+    het <- 2 * freq[, pp] * (1 - freq[, pp])
+    V <- V + w[pp] * crossprod(W1, W2 * het)
+    mu1[pp, ] <- colSums(W1 * 2 * freq[, pp]); mu2[pp, ] <- colSums(W2 * 2 * freq[, pp])
+  }
+  m1 <- colSums(mu1 * w); m2 <- colSums(mu2 * w)
+  for (pp in seq_along(w)) V <- V + w[pp] * tcrossprod(mu1[pp, ] - m1, mu2[pp, ] - m2)
+  V
+}
+
+# Base-population quantities for PGS weights Wsc (observed CVs x traits, already
+# scaled to the requested PGS scale).
+.pgs_base <- function(hb, Wsc) {
+  k <- length(hb$traits); Mo <- nrow(hb$alpha)
+  Ml <- if (is.null(hb$alpha_l)) 0 else nrow(hb$alpha_l)
+  freq <- if (Ml) rbind(hb$freq, hb$freq_l) else hb$freq
+  po <- function(W) if (Ml) rbind(W, matrix(0, Ml, ncol(W))) else W
+  AO <- po(hb$alpha)
+  AL <- if (Ml) rbind(matrix(0, Mo, k), hb$alpha_l) else matrix(0, Mo, k)
+  PG <- po(Wsc)
+  Wd <- AO %*% .diagm(hb$delta) + AL %*% .diagm(hb$a)     # direct additive genetic value
+  B <- function(A, C) .base_cross(A, C, freq, hb$w)
+  VP <- B(PG, PG); CDP <- B(Wd, PG)
+  dpgs <- ifelse(diag(VP) > 1e-14, diag(CDP) / diag(VP), 0)
+  kmat <- VP / 2
+  Wr <- Wd - PG %*% .diagm(dpgs)
+  VR <- B(Wr, Wr)
+  apgs <- ifelse(diag(VR) > 1e-12 & diag(kmat) > 0, sqrt(pmax(diag(VR), 0) / (2 * diag(kmat))), 0)
+  WLg <- Wr %*% .diagm(ifelse(apgs > 0, 1 / apgs, 0))
+  jmat <- B(WLg, WLg) / 2
+  i0 <- B(WLg, PG) / 2                                    # rows = latent score, cols = PGS
+  sdL <- sqrt(pmax(diag(jmat), 1e-300)); sdP <- sqrt(pmax(diag(kmat), 1e-300))
+  i0cor <- i0 / tcrossprod(sdL, sdP)
+  G0 <- B(cbind(AO, AL, PG), cbind(AO, AL, PG))
+  tr <- hb$traits
+  nm <- function(M) { dimnames(M) <- list(tr, tr); M }
+  list(delta = stats::setNames(dpgs, tr), a = stats::setNames(apgs, tr), k = nm(kmat), j = nm(jmat),
+       i0 = nm(i0), i0cor = nm(i0cor), G0 = G0,
+       r_k = nm(stats::cov2cor(kmat + diag(1e-300, k))), r_j = nm(stats::cov2cor(jmat + diag(1e-300, k))),
+       VA_direct = nm(B(Wd, Wd)), PG = PG, Wd = Wd)
+}
+
+# Expected SEM-PGS quantities for this PGS (state recursion with PGS blocks).
+.pgs_expected <- function(hb, base) {
+  model <- hb$model
+  if (is.null(model)) return(NULL)
+  traj <- .expected_trajectory(model, G0 = base$G0)
+  st <- traj$st; k <- st$k; S <- st$S
+  Z <- matrix(0, k, S)
+  E <- function(b) { M <- Z; M[, st$sidx(b)] <- diag(k); M }
+  lg <- function(h) {   # latent genetic score of one haplotype (h = "p" or "m")
+    .diagm(ifelse(base$a > 0, 1 / base$a, 0)) %*%
+      (.diagm(model$delta) %*% E(paste0("HO", h)) + .diagm(model$a) %*% E(paste0("HL", h)) -
+         .diagm(base$delta) %*% E(paste0("HP", h)))
+  }
+  blk <- function(o, f, m) cbind(o, f, m)
+  Bl <- list(
+    Yo = blk(st$LyS, Z, Z), Yf = blk(Z, st$LyS, Z), Ym = blk(Z, Z, st$LyS),
+    Fo = blk(E("F"), Z, Z),
+    Tp = blk(E("HPp"), Z, Z), Tm = blk(E("HPm"), Z, Z),
+    NTp = blk(-E("HPp"), E("HPp") + E("HPm"), Z), NTm = blk(-E("HPm"), Z, E("HPp") + E("HPm")),
+    LTp = blk(lg("p"), Z, Z), LTm = blk(lg("m"), Z, Z),
+    LNTp = blk(-lg("p"), lg("p") + lg("m"), Z), LNTm = blk(-lg("m"), Z, lg("p") + lg("m")))
+  Bm <- do.call(rbind, Bl)
+  Q <- Bm %*% traj$trio_joint %*% t(Bm)
+  nm <- unlist(lapply(names(Bl), function(n) paste0(n, "_", model$traits)))
+  dimnames(Q) <- list(nm, nm)
+  sempgs_params(Q, model$traits)
+}
+
+# Realized SEM-PGS quantities for this PGS in the sampled families.
+.pgs_realized_full <- function(dir, hb, Wsc, base) {
+  df <- list.files(dir, pattern = "^data\\.(csv|rds)$", full.names = TRUE)
+  if (!length(df)) return(NULL)
+  d <- as.data.frame(if (grepl("rds$", df[1])) readRDS(df[1]) else data.table::fread(df[1]))
+  tr <- hb$traits; k <- length(tr)
+  kids <- d[d$role == "offspring", ]
+  ti <- match(kids$ID, hb$target$id)
+  pf <- match(kids$Father.ID, hb$parents$id); pm <- match(kids$Mother.ID, hb$parents$id)
+  ok <- !is.na(ti) & !is.na(pf) & !is.na(pm)
+  kids <- kids[ok, ]; ti <- ti[ok]; pf <- pf[ok]; pm <- pm[ok]
+  sc <- function(H, W) score_haps_cpp(H, W)
+  hasL <- !is.null(hb$alpha_l) && nrow(hb$alpha_l) > 0
+  hap <- function(g, H, L) {
+    P <- sc(g[[H]], Wsc)
+    D <- sc(g[[H]], hb$alpha) %*% .diagm(hb$delta)
+    if (hasL) D <- D + sc(g[[L]], hb$alpha_l) %*% .diagm(hb$a)
+    Lg <- (D - P %*% .diagm(base$delta)) %*% .diagm(ifelse(base$a > 0, 1 / base$a, 0))
+    list(P = P, L = Lg)
+  }
+  tp <- hap(hb$target, "Hp", "Lp"); tm <- hap(hb$target, "Hm", "Lm")
+  pp <- hap(hb$parents, "Hp", "Lp"); pmh <- hap(hb$parents, "Hm", "Lm")
+  G <- function(x) list(P = pp$P + pmh$P, L = pp$L + pmh$L)
+  gpar <- G()
+  Y <- function(rows) as.matrix(d[match(rows, d$ID), paste0("Y_", tr), drop = FALSE])
+  vars <- list(
+    Yo = as.matrix(kids[, paste0("Y_", tr), drop = FALSE]),
+    Yf = Y(kids$Father.ID), Ym = Y(kids$Mother.ID),
+    Fo = as.matrix(kids[, paste0("F_", tr), drop = FALSE]),
+    Tp = tp$P[ti, , drop = FALSE], Tm = tm$P[ti, , drop = FALSE],
+    NTp = gpar$P[pf, , drop = FALSE] - tp$P[ti, , drop = FALSE],
+    NTm = gpar$P[pm, , drop = FALSE] - tm$P[ti, , drop = FALSE],
+    LTp = tp$L[ti, , drop = FALSE], LTm = tm$L[ti, , drop = FALSE],
+    LNTp = gpar$L[pf, , drop = FALSE] - tp$L[ti, , drop = FALSE],
+    LNTm = gpar$L[pm, , drop = FALSE] - tm$L[ti, , drop = FALSE])
+  X <- do.call(cbind, vars)
+  colnames(X) <- unlist(lapply(names(vars), function(n) paste0(n, "_", tr)))
+  list(params = sempgs_params(.pcov(X), tr), n_offspring = nrow(X))
+}
+
+# Long table combining base, expected and realized values.
+.pgs_truth_table <- function(base, expected, realized) {
+  tr <- names(base$delta)
+  dg <- function(x, nm) data.frame(parameter = nm, row = tr, col = tr, expected = unname(x))
+  mk <- function(M, nm) data.frame(parameter = nm, row = rep(rownames(M), ncol(M)),
+                                   col = rep(colnames(M), each = nrow(M)), expected = as.vector(M))
+  basetab <- rbind(dg(base$delta, "delta (PGS -> Y path)"), dg(base$a, "a (latent score -> Y path)"),
+                   mk(base$k, "k (base haplotypic PGS (co)variance)"),
+                   mk(base$j, "j (base haplotypic latent-score (co)variance)"),
+                   mk(base$i0cor, "CHECK: base correlation, latent score (row) with PGS (col); SEM-PGS assumes 0"))
+  basetab$realized_sample <- NA_real_
+  out <- basetab
+  if (!is.null(expected)) {
+    e <- .params_long(expected, "expected")
+    names(e)[names(e) == "value"] <- "expected"; e$source <- NULL
+    if (!is.null(realized)) {
+      r <- .params_long(realized$params, "realized")
+      e$realized_sample <- r$value[match(paste(e$parameter, e$row, e$col), paste(r$parameter, r$row, r$col))]
+    } else e$realized_sample <- NA_real_
+    out <- rbind(out, e)
+  }
+  rownames(out) <- NULL
+  out
+}
+
+# The two assumptions of multivariate SEM-PGS that a real (imperfect) PGS can
+# break when traits share genetic effects: (1) in the base population a trait's
+# PGS is uncorrelated with every trait's latent score (it is uncorrelated with
+# its own by construction), and (2) the cross-trait genetic correlation is the
+# same for the PGS part and the latent part (k12 and j12 in correlation units).
+.pgs_diagnostics <- function(base) {
+  tr <- names(base$delta); k <- length(tr)
+  rows <- list()
+  for (s in seq_len(k)) for (t in seq_len(k)) if (s != t)
+    rows[[length(rows) + 1]] <- data.frame(
+      check = "base cor(latent score, PGS) across traits (model assumes 0)",
+      traits = paste0("latent ", tr[s], " x PGS ", tr[t]),
+      value = if (base$a[s] > 0 && diag(base$k)[t] > 0) base$i0cor[s, t] else NA_real_)
+  if (k > 1) for (s in 1:(k - 1)) for (t in (s + 1):k)
+    rows[[length(rows) + 1]] <- data.frame(
+      check = "genetic correlation: PGS part vs latent part (model assumes equal)",
+      traits = paste0(tr[s], " x ", tr[t]),
+      value = if (all(base$a[c(s, t)] > 0) && all(diag(base$k)[c(s, t)] > 0))
+        base$r_k[s, t] - base$r_j[s, t] else NA_real_)
+  if (!length(rows)) return(data.frame(check = character(), traits = character(), value = numeric()))
+  out <- do.call(rbind, rows)
+  attr(out, "r_k") <- base$r_k; attr(out, "r_j") <- base$r_j
+  out
+}

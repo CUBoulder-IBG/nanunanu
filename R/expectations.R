@@ -8,12 +8,24 @@
 # offspring haplotypes are the mean of the parent's two haplotypes plus
 # segregation noise (variance rg/4); F_o = f_p V L s_f + f_m V L s_m.
 
-.state_blocks <- function(strat) c("HOp", "HOm", "HLp", "HLm", "F", "E", if (strat) "P")
+.state_blocks <- function(strat, pgs = FALSE)
+  c("HOp", "HOm", "HLp", "HLm", if (pgs) c("HPp", "HPm"), "F", "E", if (strat) "P")
 
-.state_setup <- function(model) {
-  k <- model$k; blocks <- .state_blocks(model$strat); S <- length(blocks) * k
+# G0: optional base-population genotype-score covariance matrix of the genetic
+# scores (observed-CV score, latent-CV score[, a PGS]), each block k x k. By
+# default the observed and latent scores have covariance rg within each set and
+# 0 between sets. When a PGS is added (by make_pgs), its haplotypic scores are
+# carried as extra state blocks HPp/HPm so that its expected covariances with
+# everything else can be projected exactly.
+.state_setup <- function(model, G0 = NULL) {
+  k <- model$k
+  if (is.null(G0)) G0 <- rbind(cbind(model$Rg, 0 * model$Rg), cbind(0 * model$Rg, model$Rg))
+  pgs <- nrow(G0) == 3 * k
+  gsets <- c("O", "L", if (pgs) "P")
+  blocks <- .state_blocks(model$strat, pgs); S <- length(blocks) * k
   sidx <- function(b) (match(b, blocks) - 1) * k + seq_len(k)
   cidx <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
+  gidx <- function(gs) (match(gs, gsets) - 1) * k + seq_len(k)
   L <- matrix(0, model$C, S)
   L[cidx("Aobs"), sidx("HOp")] <- .diagm(model$delta)
   L[cidx("Aobs"), sidx("HOm")] <- .diagm(model$delta)
@@ -25,22 +37,23 @@
   Ly <- matrix(0, k, model$C)
   for (ty in model$types) Ly[, cidx(ty)] <- Ly[, cidx(ty)] + diag(k)
   LyS <- Ly %*% L
-  half <- 0.5 * model$Rg
-  Sig0 <- matrix(0, S, S)
-  for (b in c("HOp", "HOm", "HLp", "HLm")) Sig0[sidx(b), sidx(b)] <- half
+  Sig0 <- matrix(0, S, S); Nz <- matrix(0, S, S)
+  for (a in gsets) for (b in gsets) for (h in c("p", "m")) {
+    Sig0[sidx(paste0("H", a, h)), sidx(paste0("H", b, h))] <- 0.5 * G0[gidx(a), gidx(b)]
+    Nz[sidx(paste0("H", a, h)), sidx(paste0("H", b, h))] <- 0.25 * G0[gidx(a), gidx(b)]
+  }
   Sig0[sidx("F"), sidx("F")] <- model$VF0
   Sig0[sidx("E"), sidx("E")] <- model$Ecov
   if (model$strat) Sig0[sidx("P"), sidx("P")] <- model$VP
   WL <- model$W %*% L; VL <- model$V %*% L
   Af <- matrix(0, S, S); Am <- matrix(0, S, S)
-  Af[sidx("HOp"), sidx("HOp")] <- diag(k) / 2; Af[sidx("HOp"), sidx("HOm")] <- diag(k) / 2
-  Af[sidx("HLp"), sidx("HLp")] <- diag(k) / 2; Af[sidx("HLp"), sidx("HLm")] <- diag(k) / 2
-  Am[sidx("HOm"), sidx("HOp")] <- diag(k) / 2; Am[sidx("HOm"), sidx("HOm")] <- diag(k) / 2
-  Am[sidx("HLm"), sidx("HLp")] <- diag(k) / 2; Am[sidx("HLm"), sidx("HLm")] <- diag(k) / 2
+  for (a in gsets) {
+    hp <- paste0("H", a, "p"); hm <- paste0("H", a, "m")
+    Af[sidx(hp), sidx(hp)] <- diag(k) / 2; Af[sidx(hp), sidx(hm)] <- diag(k) / 2
+    Am[sidx(hm), sidx(hp)] <- diag(k) / 2; Am[sidx(hm), sidx(hm)] <- diag(k) / 2
+  }
   Af[sidx("F"), ] <- model$fp %*% VL
   Am[sidx("F"), ] <- model$fm %*% VL
-  Nz <- matrix(0, S, S)
-  for (b in c("HOp", "HOm", "HLp", "HLm")) Nz[sidx(b), sidx(b)] <- model$Rg / 4
   Nz[sidx("E"), sidx("E")] <- model$Ecov
   if (model$strat) Nz[sidx("P"), sidx("P")] <- model$VP
   list(k = k, S = S, blocks = blocks, sidx = sidx, cidx = cidx, L = L, Ly = Ly, LyS = LyS,
@@ -69,21 +82,66 @@
        Cof = Af %*% Sig + Am %*% t(X), Com = Af %*% X + Am %*% Sig)
 }
 
-#' Expected trajectory of variances and covariances across generations
+#' Expected variances and covariances, generation by generation, without
+#' simulating
 #'
-#' Runs the analytic recursion (no simulation) for a specification.
-#' @param spec A spec file path or \code{etfd_spec}.
-#' @param generations Number of generations to project (default: the spec's).
-#' @return A list with per-generation state covariances, a summary table and
-#'   the expected trio covariance at the final mating.
+#' @description
+#' Computes, with exact algebra, how the variances and covariances of every
+#' component change over the generations under the settings in a file. These
+#' are expectations: the average over infinitely many replicate populations of
+#' infinite size. \code{\link{preview}} prints a summary of the same
+#' calculation; use \code{expected_trajectory()} when you want the numbers.
+#'
+#' @details
+#' The calculation follows each person's "state": the genetic value carried
+#' on each of their two haplotypes (separately for observed and latent causal
+#' variants), the family environment, the unique environment and, with
+#' stratification, the population environment. Each generation it applies
+#' (1) assortative mating, which creates covariances between spouses' states
+#' (using the copath, or Pearson-Aitken, selection formula), and (2)
+#' transmission, in which a child's haplotype is a random draw of one of the
+#' parent's two haplotypes and the child's family environment is a weighted sum
+#' of the parents' parenting phenotypes. This is the same model that the
+#' simulation implements, so the realized values in a simulation should scatter
+#' around these expectations. With population stratification the calculation
+#' treats the population as one group, so it is approximate.
+#'
+#' The expected SEM-PGS parameters in \code{sempgs_parameters.csv} come from
+#' this calculation.
+#'
+#' @param spec The path of a YAML settings file, or a specification returned
+#'   by \code{\link{read_spec}}.
+#' @param generations Number of generations to project (default: the
+#'   \code{population: generations} setting).
+#' @return A list with
+#' \describe{
+#'   \item{\code{summary}}{A data frame with one row per generation and trait:
+#'     expected total variance (\code{VY}), additive genetic variance
+#'     (\code{VA}) and its observed part (\code{VAobs}), family-environment
+#'     variance (\code{VF}), the covariance of A and F (\code{covAF}) and
+#'     heritability (\code{h2} = VA / VY), and further columns.}
+#'   \item{\code{sigs}}{The full expected covariance matrix of the state in
+#'     each generation (generation 0 first).}
+#'   \item{\code{feasible}}{For each generation, whether the mating targets
+#'     can be reached.}
+#'   \item{\code{trio_joint}}{The expected joint covariance of father, mother
+#'     and child states at the final mating, from which SEM-PGS parameters are
+#'     computed (see \code{\link{sempgs_params}}).}
+#'   \item{\code{model}, \code{st}, \code{steps}}{Internal details.}
+#' }
+#' @examples
+#' \dontrun{
+#' tr <- expected_trajectory("my_sim.yml", generations = 50)
+#' subset(tr$summary, trait == tr$model$traits[1])
+#' }
 #' @export
 expected_trajectory <- function(spec, generations = NULL) {
   spec <- read_spec(spec)
   .expected_trajectory(attr(spec, "model"), generations)
 }
 
-.expected_trajectory <- function(model, generations = NULL, Sig_init = NULL) {
-  st <- .state_setup(model)
+.expected_trajectory <- function(model, generations = NULL, Sig_init = NULL, G0 = NULL) {
+  st <- .state_setup(model, G0)
   G <- generations %||% model$G
   rscale <- model$rscale
   if (length(rscale) < G) rscale <- c(rscale, rep(utils::tail(rscale, 1), G - length(rscale)))
@@ -154,16 +212,45 @@ expected_trajectory <- function(spec, generations = NULL) {
   Q
 }
 
-#' SEM-PGS parameters from a covariance matrix of trio observables
+#' Compute SEM-PGS parameters from a covariance matrix of family measures
 #'
-#' Computes the realized (or expected) SEM-PGS quantities from the covariance
-#' matrix of offspring and parental phenotypes, F, and the transmitted /
-#' non-transmitted haplotypic scores of observed (PGS) and latent CVs. Matrix
-#' orientation follows Lyu et al. (2026): rows = downstream (offspring / F /
-#' paternal), columns = upstream (PGS / maternal).
-#' @param Q Covariance matrix with rows/columns named like \code{Yo_trait},
-#'   \code{Tp_trait}, \code{NTm_trait}, ...
-#' @param traits Trait names.
+#' @description
+#' Turns a covariance matrix of father-mother-child measures into the
+#' quantities of the (multivariate) SEM-PGS model: for example \code{w} (how
+#' strongly the child's family environment covaries with the child's PGS),
+#' \code{thetaNT} (how strongly the child's trait covaries with the PGS of the
+#' parental haplotypes the child did not inherit), or \code{gt} (the covariance
+#' between the father's and mother's haplotypic PGS created by assortative
+#' mating). ETFD.PGS uses it to report expected and realized parameters; you
+#' can use it on covariance matrices of your own (for example from a
+#' simulation you have modified).
+#'
+#' @details
+#' Rows and columns of \code{Q} must be named \code{<measure>_<trait>}, with
+#' these measures for each trait:
+#' \describe{
+#'   \item{Yo, Yf, Ym}{Trait of the offspring, father and mother.}
+#'   \item{Fo}{Offspring family-environment component.}
+#'   \item{Tp, Tm, NTp, NTm}{Offspring's transmitted and non-transmitted
+#'     haplotypic PGS from the father (p) and mother (m).}
+#'   \item{LTp, LTm, LNTp, LNTm}{The same for the latent genetic score.}
+#' }
+#' Paternal and maternal quantities are averaged (for example Omega averages
+#' the father's and the mother's trait-haplotype covariance). Matrix
+#' orientation follows Lyu et al. (2026): rows are the downstream variable
+#' (offspring trait, family environment, latent score, or the male spouse) and
+#' columns the upstream one (PGS, or the female spouse). See
+#' \code{\link{ETFD.PGS-package}} for what each parameter means.
+#'
+#' @param Q A covariance matrix with named rows and columns as described in
+#'   Details.
+#' @param traits The trait names used in the row and column names.
+#' @return A named list of k x k matrices (k = number of traits): \code{VY},
+#'   \code{VY_parents}, \code{VF}, \code{w}, \code{v}, \code{Omega},
+#'   \code{Gamma}, \code{thetaT}, \code{thetaNT}, \code{thetaLT},
+#'   \code{thetaLNT}, \code{hapvar_obs}, \code{gc}, \code{gt},
+#'   \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
+#'   \code{mate_cor} and \code{mu}.
 #' @export
 sempgs_params <- function(Q, traits) {
   g <- function(a, b) Q[paste0(a, "_", traits), paste0(b, "_", traits), drop = FALSE]

@@ -6,3 +6,4 @@ src/*.so
 src/*.dll
 etfd_pgs_output/
 dev/output*/
+.DS_Store

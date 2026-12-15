@@ -1,17 +1,59 @@
 # preview(): what the inputs imply, without running a simulation ------------
 
-#' Preview a simulation specification
+#' Preview what a settings file implies, without simulating
 #'
-#' Validates the specification and reports, without simulating: settings left
-#' at their defaults, the generation-0 variance decomposition, the projected
-#' trajectory to equilibrium (analytic recursion), feasibility of the mating
-#' targets, dataset and file sizes, and estimated run time and memory.
-#' Returns in well under a second.
+#' @description
+#' Checks a settings file and, in well under a second, reports what it
+#' implies. Use it every time you write or change a file, before
+#' \code{\link{simulate}}: it catches mistakes early and shows whether the
+#' simulation is the one you had in mind.
 #'
-#' @param spec Path to a YAML spec file or an \code{etfd_spec}.
-#' @param override Optional named list overriding settings in the file.
-#' @param print Print the report (default TRUE).
-#' @return Invisibly, an object of class \code{etfd_preview}.
+#' The report has six parts:
+#' \enumerate{
+#'   \item \strong{Problems.} Every error (with the line number in the file)
+#'     and every warning. If there are errors nothing else is computed.
+#'   \item \strong{Settings left at their defaults.} Settings that are not in
+#'     your file and therefore take their default values, so that nothing
+#'     happens silently.
+#'   \item \strong{Generation-0 variance decomposition.} How each trait's
+#'     variance (1 in generation 0) divides into the observed and latent
+#'     additive genetic components, the family environment implied by the
+#'     vertical-transmission paths, the population environment (with
+#'     stratification) and the unique environment (the remainder). Also the
+#'     phenotypic correlations between traits.
+#'   \item \strong{Projected trajectory.} The expected variances over the
+#'     generations, computed with exact algebra: total variance (VY), additive
+#'     genetic variance (VA), family-environment variance (VF), their
+#'     covariance, and heritability. Assortative mating and vertical
+#'     transmission make these change from generation to generation until an
+#'     equilibrium is reached; the report says whether equilibrium is reached
+#'     by the target generation. It also shows the mating targets and the
+#'     implied copath coefficients, and how the genetic correlation between
+#'     traits changes.
+#'   \item \strong{Dataset size.} Number of families and people, file sizes,
+#'     and whether the last generations will be enlarged (see
+#'     \code{\link{simulate}}).
+#'   \item \strong{Run time and memory.} Rough estimates for this computer
+#'     class.
+#' }
+#' Nothing is simulated, and nothing is written to disk.
+#'
+#' @param spec The path of a YAML settings file, or a specification already
+#'   checked by \code{\link{read_spec}}.
+#' @param override Optional named list replacing settings in the file, nested
+#'   like the file, for example \code{list(mating = list(r = 0.3))}.
+#' @param print Print the report (default \code{TRUE}).
+#' @return Invisibly, an object of class \code{etfd_preview} holding the
+#'   checked specification, the expected trajectory
+#'   (see \code{\link{expected_trajectory}}), and the size and time estimates.
+#' @seealso \code{\link{read_spec}}, \code{\link{simulate}},
+#'   \code{\link{expected_trajectory}}.
+#' @examples
+#' \dontrun{
+#' write_template("my_sim.yml")
+#' preview("my_sim.yml")
+#' preview("my_sim.yml", override = list(mating = list(r = 0.5)))
+#' }
 #' @export
 preview <- function(spec, override = NULL, print = TRUE) {
   spec <- read_spec(spec, override)
@@ -38,7 +80,10 @@ preview <- function(spec, override = NULL, print = TRUE) {
   if (length(spec$traits) == 1) notgiven <- setdiff(notgiven, c("correlation$A", "correlation$E"))
   vapply(notgiven, function(p) {
     v <- .get_path(unclass(spec), p)
-    if (is.matrix(v)) v <- if (all(v == 0)) "0 (none)" else paste(round(v, 3), collapse = ", ")
+    if (is.matrix(v) && p %in% c("correlation$A", "correlation$E")) {
+      off <- v[upper.tri(v)]
+      v <- if (all(off == 0)) "0 (uncorrelated)" else paste(round(off, 3), collapse = ", ")
+    } else if (is.matrix(v)) v <- if (all(v == 0)) "0 (none)" else paste(round(v, 3), collapse = ", ")
     if (p == "vt$f" && is.null(v)) v <- "0 (no vertical transmission)"
     if (p == "mating$r" && identical(v, "0 (none)")) v <- "0 (random mating)"
     paste0(.path_label(p), " = ", paste(v, collapse = ", "))
@@ -52,8 +97,8 @@ preview <- function(spec, override = NULL, print = TRUE) {
   ncol <- 9 + model$k * (1 + length(model$types)) + model$m + model$p +
     (if (model$strat) 2 else 0)
   csv_mb <- persons * ncol * 11 / 1e6
-  Mo <- spec$genetics$n_cv_observed
-  # haplotypes saved: sample + parents of the sampled parents
+  Mo <- spec$genetics$n_cv_observed + spec$genetics$n_cv_latent
+  # haplotypes saved (observed and latent CVs): sample + parents of the sampled parents
   hap_mb <- (persons + 2 * nf) * 2 * Mo / 1e6 * 0.35
   list(families = nf, persons = round(persons), columns = ncol, csv_mb = csv_mb,
        hap_mb = hap_mb, heldout = spec$gwas$n_heldout, sizes = pl$sizes,

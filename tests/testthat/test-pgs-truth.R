@@ -1,0 +1,46 @@
+pgs_spec <- function(dir) {
+  write_spec(c("traits: [a, b]", "n_families: 1500", "seed: 5",
+               "variance: {A_observed: [0.2, 0.15], A_latent: [0.3, 0.3]}",
+               "correlation: {A: 0.5}",
+               "mating: {r: [[0.3, 0.1], [0.1, 0.25]]}",
+               "vt: {f: [[0.1, 0.05], [0.05, 0.1]]}",
+               "population: {size: 6000, generations: 5}",
+               "genetics: {n_cv_observed: 200, n_cv_latent: 200}",
+               "gwas: {n_heldout: 3000}",
+               sprintf("output: {directory: '%s', overwrite: true}", dir)))
+}
+
+test_that("true weights reproduce the simulated SEM-PGS parameters exactly", {
+  dir <- file.path(tempdir(), "etfd_test_truth")
+  sim <- simulate(pgs_spec(dir), quiet = TRUE)
+  p <- make_pgs(sim, write = FALSE)                       # default weights = "true"
+  expect_identical(p$info$weights, "true")
+  m <- attr(sim$spec, "model")
+  expect_equal(unname(p$info$delta), m$delta, tolerance = 1e-8)
+  expect_equal(unname(p$info$a), m$a, tolerance = 1e-8)
+  pr <- data.table::fread(file.path(dir, "sempgs_parameters.csv"))
+  mm <- merge(as.data.frame(p$truth), as.data.frame(pr), by = c("parameter", "row", "col"))
+  expect_gt(nrow(mm), 50)
+  expect_lt(max(abs(mm$expected - mm$value_expected)), 1e-8)
+  # assumption checks hold for the perfect PGS
+  expect_lt(max(abs(p$info$diagnostics$value)), 1e-8)
+})
+
+test_that("noisy PGS: truth is defined relative to the PGS and checks flag pleiotropy", {
+  dir <- file.path(tempdir(), "etfd_test_truth")
+  if (!file.exists(file.path(dir, "haplotypes.rds"))) simulate(pgs_spec(dir), quiet = TRUE)
+  p <- make_pgs(dir, weights = "direct", r2 = c(0.06, 0.05), seed = 2, write = FALSE)
+  m <- attr(read_spec(file.path(dir, "resolved_spec.yml")), "model")
+  expect_true(all(p$info$delta < m$delta))                 # noisy PGS captures less
+  expect_true(all(p$info$a > m$a))
+  # total direct additive variance is preserved: delta^2 * 2k + a^2 * 2j = A_obs + A_lat
+  tot <- p$info$delta^2 * 2 * diag(p$info$k) + p$info$a^2 * 2 * diag(p$info$j)
+  expect_equal(unname(tot), m$delta^2 + m$a^2, tolerance = 1e-8)
+  # j = k convention
+  expect_equal(unname(diag(p$info$j)), unname(diag(p$info$k)), tolerance = 1e-8)
+  # with rg = 0.5 and independent noise, the cross-trait checks are not zero
+  expect_gt(max(abs(p$info$diagnostics$value)), 0.02)
+  # expected and realized-in-sample agree up to sampling error
+  tt <- p$truth[p$truth$parameter %in% c("w", "thetaNT", "Omega", "hapvar_obs", "gt"), ]
+  expect_lt(max(abs(tt$expected - tt$realized_sample)), 0.04)
+})

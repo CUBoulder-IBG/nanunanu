@@ -2,19 +2,63 @@
 % Please edit documentation in R/expectations.R
 \name{expected_trajectory}
 \alias{expected_trajectory}
-\title{Expected trajectory of variances and covariances across generations}
+\title{Expected variances and covariances, generation by generation, without
+simulating}
 \usage{
 expected_trajectory(spec, generations = NULL)
 }
 \arguments{
-\item{spec}{A spec file path or \code{etfd_spec}.}
+\item{spec}{The path of a YAML settings file, or a specification returned
+by \code{\link{read_spec}}.}
 
-\item{generations}{Number of generations to project (default: the spec's).}
+\item{generations}{Number of generations to project (default: the
+\code{population: generations} setting).}
 }
 \value{
-A list with per-generation state covariances, a summary table and
-  the expected trio covariance at the final mating.
+A list with
+\describe{
+  \item{\code{summary}}{A data frame with one row per generation and trait:
+    expected total variance (\code{VY}), additive genetic variance
+    (\code{VA}) and its observed part (\code{VAobs}), family-environment
+    variance (\code{VF}), the covariance of A and F (\code{covAF}) and
+    heritability (\code{h2} = VA / VY), and further columns.}
+  \item{\code{sigs}}{The full expected covariance matrix of the state in
+    each generation (generation 0 first).}
+  \item{\code{feasible}}{For each generation, whether the mating targets
+    can be reached.}
+  \item{\code{trio_joint}}{The expected joint covariance of father, mother
+    and child states at the final mating, from which SEM-PGS parameters are
+    computed (see \code{\link{sempgs_params}}).}
+  \item{\code{model}, \code{st}, \code{steps}}{Internal details.}
+}
 }
 \description{
-Runs the analytic recursion (no simulation) for a specification.
+Computes, with exact algebra, how the variances and covariances of every
+component change over the generations under the settings in a file. These
+are expectations: the average over infinitely many replicate populations of
+infinite size. \code{\link{preview}} prints a summary of the same
+calculation; use \code{expected_trajectory()} when you want the numbers.
+}
+\details{
+The calculation follows each person's "state": the genetic value carried
+on each of their two haplotypes (separately for observed and latent causal
+variants), the family environment, the unique environment and, with
+stratification, the population environment. Each generation it applies
+(1) assortative mating, which creates covariances between spouses' states
+(using the copath, or Pearson-Aitken, selection formula), and (2)
+transmission, in which a child's haplotype is a random draw of one of the
+parent's two haplotypes and the child's family environment is a weighted sum
+of the parents' parenting phenotypes. This is the same model that the
+simulation implements, so the realized values in a simulation should scatter
+around these expectations. With population stratification the calculation
+treats the population as one group, so it is approximate.
+
+The expected SEM-PGS parameters in \code{sempgs_parameters.csv} come from
+this calculation.
+}
+\examples{
+\dontrun{
+tr <- expected_trajectory("my_sim.yml", generations = 50)
+subset(tr$summary, trait == tr$model$traits[1])
+}
 }

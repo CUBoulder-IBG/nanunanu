@@ -110,16 +110,30 @@ generations.
 
 ## GWAS and PGS
 
-* `simulate()` saves phased haplotypes at observed CVs (sample + parents),
-  true effects, base allele frequencies, and GWAS summary statistics from a
-  held-out sample of unrelated people in the target generation (GWAS on the
-  liability, sex covariate; with and without ancestry adjustment).
-* `make_pgs()`: weights = population GWAS / direct effects / true; target R2
-  in the target generation via calibrated noise added to the weights; noise
-  correlation across traits; `gwas_adjust` (default FALSE); scaling base
-  (var(dPGS) = 1 in generation 0, k = 1/2), current full PGS, or current
-  haplotypic PGS, with the implied k reported. Outputs dPGS, PGS_Tp, PGS_Tm,
-  PGS_NTp, PGS_NTm for everyone, plus realized PGS-related parameters.
+* `simulate()` saves phased haplotypes at observed and latent CVs (sample,
+  parents, grandparents), true effects, base allele frequencies, the model,
+  and GWAS summary statistics from a held-out sample of unrelated people in
+  the target generation (GWAS on the liability, sex covariate; with and
+  without ancestry adjustment).
+* `make_pgs()`: weights = true (default; exactly the observed-CV genetic
+  value, i.e. the SEM-PGS data-generating model) / direct effects + noise /
+  population GWAS + noise; target R2 in the target generation via calibrated
+  noise; noise correlation across traits; `gwas_adjust` (default FALSE);
+  scaling base (var(dPGS) = 1 in generation 0, k = 1/2), current full PGS, or
+  current haplotypic PGS, with the implied k reported. Outputs dPGS, PGS_Tp,
+  PGS_Tm, PGS_NTp, PGS_NTm for everyone.
+* True SEM-PGS values are defined relative to the PGS actually built:
+  delta_PGS = base-population regression of the direct additive genetic value
+  on the PGS; latent score = remainder (uncorrelated with the same trait's PGS
+  at base by construction), scaled so j = k; a_PGS its path. Expected values
+  come from the state recursion augmented with PGS haplotype blocks (exact
+  base cross-covariances of all genetic scores; segregation 1/4 of base);
+  realized values from the sampled families. Written to
+  `pgs_<label>_truth.csv`.
+* Assumption checks reported by `make_pgs()`: base correlation of each
+  trait's PGS with each other trait's latent score (SEM-PGS assumes 0) and
+  PGS-part minus latent-part genetic correlation (SEM-PGS assumes k12 = j12).
+  Both hold for true weights; noisy weights with rg != 0 violate them.
 
 ## Output
 

@@ -2,13 +2,27 @@
 % Please edit documentation in R/make_pgs.R
 \name{load_sim}
 \alias{load_sim}
-\title{Load a finished simulation from its output directory}
+\title{Re-open a finished simulation}
 \usage{
 load_sim(dir)
 }
 \arguments{
-\item{dir}{Output directory of a run.}
+\item{dir}{The output directory of a run (the \code{output: directory}
+setting).}
+}
+\value{
+An object of class \code{etfd_sim} listing the replicate
+  directories and their files. Printing it lists the files.
 }
 \description{
-Load a finished simulation from its output directory
+Recreates the object that \code{\link{simulate}} returned, from the output
+directory on disk, for example after restarting R. The result can be passed
+to \code{\link{make_pgs}}. (You can also pass the directory path to
+\code{make_pgs()} directly.)
+}
+\examples{
+\dontrun{
+sim <- load_sim("etfd_pgs_output")
+pgs <- make_pgs(sim)
+}
 }

@@ -2,19 +2,86 @@
 
 #' Run a simulation
 #'
-#' \code{simulate()} is the \code{stats::simulate} generic; ETFD.PGS adds
-#' methods for a spec file path (character) and for an \code{etfd_spec}, so
-#' \code{stats::simulate()} keeps working for model objects.
+#' @description
+#' Runs the forward-time simulation described by a settings (YAML) file and
+#' writes the results to disk: the sampled families (\code{data.csv}), the true
+#' SEM-PGS parameters, generation-by-generation summaries, GWAS results from a
+#' held-out sample, and the genomes needed by \code{\link{make_pgs}}. See
+#' \code{\link{ETFD.PGS-package}} for a description of each output file.
 #'
-#' The spec is always validated first; nothing runs if there are problems.
+#' The file is always checked first with \code{\link{read_spec}}; if there is
+#' any problem, every problem is listed (with line numbers) and nothing is run.
+#' It is usually worth running \code{\link{preview}} first: it shows, in under
+#' a second, what your settings imply (variance components, how they will
+#' change over generations, sample size, run time and memory).
 #'
-#' @param object Path to a YAML spec file, or an \code{etfd_spec}.
-#' @param nsim Optional number of replicates (overrides \code{replicates: number}).
-#' @param seed Optional seed (overrides \code{seed} in the file).
-#' @param override Optional named list overriding settings in the file.
-#' @param quiet Suppress progress messages.
-#' @param ... Unused.
-#' @return An object of class \code{etfd_sim} describing the output files.
+#' @details
+#' \code{simulate()} is R's standard \code{\link[stats]{simulate}} generic.
+#' ETFD.PGS adds methods for a file path and for a checked specification, so
+#' \code{simulate()} keeps working as before for fitted models of other
+#' packages.
+#'
+#' \strong{What happens during a run.} Generation 0 is created with the
+#' variance components you entered. Then, for each generation, people are
+#' paired so that spouses' mating phenotypes reach the target correlations,
+#' couples have children (who receive one allele from each parent at each
+#' causal variant, a family environment shaped by the parents, and a new unique
+#' environment), and the children become the next generation. Afterwards,
+#' families are sampled from the last ("target") generation, and a separate
+#' set of unrelated people (one per family, from families not sampled) is used
+#' for a GWAS.
+#'
+#' \strong{Population size and enlargement.} The target generation must supply
+#' both the sampled families and the held-out GWAS sample. If
+#' \code{population: size} is too small for that, the last three generations
+#' before the target are automatically enlarged. This does not change any
+#' expected variance or covariance, and it keeps the sampled people and the
+#' GWAS sample no more closely related than third cousins. The log file and
+#' \code{preview()} explain when this happens.
+#'
+#' \strong{Reproducibility.} The seed actually used is printed and stored in
+#' \code{resolved_spec.yml} (together with every setting, defaults included),
+#' so \code{simulate("out/resolved_spec.yml")} reproduces a run exactly (with
+#' a different output directory or \code{overwrite: true}).
+#'
+#' \strong{Replicates.} With \code{replicates: number} greater than 1 (or
+#' \code{nsim}), each replicate is an independent population, written to
+#' \code{rep001}, \code{rep002}, ... inside the output directory. On Mac and
+#' Linux, replicates run in parallel when \code{replicates: cores} is greater
+#' than 1.
+#'
+#' \strong{Safety.} If the output directory already exists and is not empty,
+#' nothing is run unless the file says \code{output: overwrite: true}.
+#'
+#' @param object The path of a YAML settings file, or a specification already
+#'   checked by \code{\link{read_spec}}.
+#' @param nsim Optional number of replicates; overrides \code{replicates:
+#'   number} in the file.
+#' @param seed Optional whole-number seed; overrides \code{seed} in the file.
+#' @param override Optional named list replacing settings in the file, nested
+#'   like the file, for example \code{list(mating = list(r = 0.3), n_families
+#'   = 2000)}. Useful for running the same file with several values.
+#' @param quiet \code{TRUE} to suppress progress messages.
+#' @param ... Not used.
+#' @return Invisibly, an object of class \code{etfd_sim}: the output
+#'   directory, the seed used, the checked specification, run times, and for
+#'   each replicate its directory, file paths and the SEM-PGS parameter table.
+#'   Pass it to \code{\link{make_pgs}}. If you restart R, recreate it with
+#'   \code{\link{load_sim}}.
+#' @seealso \code{\link{preview}}, \code{\link{make_pgs}},
+#'   \code{\link{write_template}}, \code{\link{ETFD.PGS-package}} (output files
+#'   and glossary).
+#' @examples
+#' \dontrun{
+#' write_template("my_sim.yml")
+#' sim <- simulate("my_sim.yml")
+#' d <- data.table::fread(file.path(sim$directory, "data.csv"))
+#' # same settings, stronger assortative mating, 20 replicates on 4 cores:
+#' sims <- simulate("my_sim.yml", nsim = 20,
+#'                  override = list(mating = list(r = 0.4),
+#'                                  replicates = list(cores = 4),
+#'                                  output = list(directory = "out_r04")))
+#' }
 #' @name simulate
 #' @export
 simulate.character <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE, ...) {
@@ -271,18 +338,23 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   rbind(mk(eff$obs, "observed"), mk(eff$lat, "latent"))
 }
 
-# Everything make_pgs() needs: observed-CV haplotypes for the sample, their
-# parents and the sampled parents' parents; base frequencies; true effects.
+# Everything make_pgs() needs: observed- and latent-CV haplotypes for the
+# sample, their parents and the sampled parents' parents; base frequencies;
+# true effects; the model (for expected values of PGS-specific parameters).
 .hap_bundle <- function(gp, par, tgt, smp, eff, model) {
   pr <- sort(unique(c(smp$fam_couples$m, smp$fam_couples$f)))
   cr <- sort(unlist(smp$child_rows))
   gpr <- sort(unique(c(par$father_row[pr], par$mother_row[pr])))
+  hasL <- eff$lat$M > 0
   take <- function(gen, rows) list(id = gen$id[rows], father = gen$father[rows], mother = gen$mother[rows],
-                                   Hp = gen$Hop[rows, , drop = FALSE], Hm = gen$Hom[rows, , drop = FALSE])
+                                   Hp = gen$Hop[rows, , drop = FALSE], Hm = gen$Hom[rows, , drop = FALSE],
+                                   Lp = if (hasL) gen$Hlp[rows, , drop = FALSE],
+                                   Lm = if (hasL) gen$Hlm[rows, , drop = FALSE])
   list(target = take(tgt, cr), parents = take(par, pr), grandparents = if (!is.null(gp)) take(gp, gpr),
        target_Y = tgt$Y[cr, , drop = FALSE],
        freq = eff$obs$freq, w = eff$w, alpha = eff$obs$alpha, traits = model$traits,
-       strat = model$strat)
+       freq_l = if (hasL) eff$lat$freq, alpha_l = if (hasL) eff$lat$alpha,
+       delta = model$delta, a = model$a, model = model, strat = model$strat)
 }
 
 # Explains, in the log, why the last generations are larger than 'population: size'.

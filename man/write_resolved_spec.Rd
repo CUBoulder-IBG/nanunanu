@@ -2,17 +2,27 @@
 % Please edit documentation in R/spec_read.R
 \name{write_resolved_spec}
 \alias{write_resolved_spec}
-\title{Write the resolved specification (all defaults filled in) to a YAML file}
+\title{Write a complete settings file, with every default filled in}
 \usage{
 write_resolved_spec(spec, file, extra = list())
 }
 \arguments{
-\item{spec}{An \code{etfd_spec}.}
+\item{spec}{A specification returned by \code{\link{read_spec}}.}
 
-\item{file}{Output path.}
+\item{file}{Path of the file to write.}
 
-\item{extra}{Named list of additional fields (e.g., the seed actually used).}
+\item{extra}{Optional named list recorded under \code{run_info} at the end
+of the file (ignored when the file is read back). If it contains
+\code{seed_used}, that value also replaces \code{seed}, so the file
+reproduces the run.}
+}
+\value{
+The file path, invisibly.
 }
 \description{
-Write the resolved specification (all defaults filled in) to a YAML file
+Writes a checked specification back to a YAML file, including every
+setting that took its default value. \code{\link{simulate}} does this
+automatically (as \code{resolved_spec.yml} in the output directory, with the
+seed actually used), so that a run is fully documented and can be repeated
+exactly even if defaults change in a later version of the package.
 }
