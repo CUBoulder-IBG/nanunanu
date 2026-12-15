@@ -3,6 +3,14 @@
 This file records the design agreed for ETFD.PGS (December 2026). It travels with
 the code so later changes can be checked against the original intent.
 
+## Notation and references
+
+Parameter names follow the multivariate SEM-PGS notation of Lyu et al. (2026),
+which extends Balbona et al. (2021). Plain-language definitions of every term
+and symbol are in README.md ("Key terms"), in `?ETFD.PGS` in R, and in the
+`description` column of every parameter file the package writes. Full
+references are at the end of this file.
+
 ## Purpose
 
 A research tool (also used for the ISG 2027 workshop dataset) that combines
@@ -175,3 +183,17 @@ latent; F_o = f_p V L s_f + f_m V L s_m; new E. This reproduces the
 multivariate SEM-PGS recursion for primary phenotypic AM and VT from Y, and
 extends it to arbitrary mating/parenting phenotypes. Stratification is not
 Gaussian, so projections with stratification are labelled approximate.
+
+## References
+
+- Aitken, A. C. (1934). Note on selection from a multivariate normal population. *Proceedings of the Edinburgh Mathematical Society*, 4, 106–110. https://doi.org/10.1017/S0013091500008063
+- Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. *Behavior Genetics*, 51, 264–278. https://doi.org/10.1007/s10519-020-10032-w
+- Balding, D. J., & Nichols, R. A. (1995). A method for quantifying differentiation between populations at multi-allelic loci and its implications for investigating identity and paternity. *Genetica*, 96, 3–12. https://doi.org/10.1007/BF01441146
+- Border, R., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. *Science*, 378, 754–761. https://doi.org/10.1126/science.abo2059
+- Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. *Genetical Research*, 36, 133–145. https://doi.org/10.1017/S0016672300019765
+- Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. *Transactions of the Royal Society of Edinburgh*, 52, 399–433. https://doi.org/10.1017/S0080456800012163
+- Keller, M. C., et al. (2009). Modeling extended twin family data I: description of the Cascade model. *Twin Research and Human Genetics*, 12, 8–18. https://doi.org/10.1375/twin.12.1.8
+- Kim, Y., Balbona, J. V., & Keller, M. C. (2021). Bias and precision of parameter estimates from models using polygenic scores to estimate environmental and genetic parental influences. *Behavior Genetics*, 51, 279–288. https://doi.org/10.1007/s10519-020-10033-9
+- Kong, A., et al. (2018). The nature of nurture: effects of parental genotypes. *Science*, 359, 424–428. https://doi.org/10.1126/science.aan6877
+- Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. *eLife*, 15, RP109470 (reviewed preprint). https://doi.org/10.7554/eLife.109470.1
+- Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. *Bioinformatics*, 33, 294–296. https://doi.org/10.1093/bioinformatics/btw606

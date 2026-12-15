@@ -9,7 +9,10 @@
 #   sim <- simulate("this_file.yml")  runs it
 #   pgs <- make_pgs(sim)              adds polygenic scores
 #
-# Help in R: ?simulate, ?preview, ?make_pgs, and ?ETFD.PGS for a glossary.
+# Help in R: ?ETFD.PGS (glossary of every term, with references), ?simulate,
+# ?preview and ?make_pgs. The simulated model is the SEM-PGS model of Balbona
+# et al. (2021, Behavior Genetics) in its multivariate form (Lyu et al., 2026,
+# eLife), whose notation the output files use.
 #
 # How to read and write this file (YAML)
 #   * 'key: value'; indentation (spaces, not tabs) shows what belongs to what.
@@ -128,7 +131,8 @@ gwas:
 stratification:
   enabled: false                # two populations
   proportion_pop1: 0.5
-  fst: 0.01                     # allele-frequency differentiation (Balding-Nichols)
+  fst: 0.01                     # allele-frequency differentiation between the populations
+                                #   (Fst, Balding & Nichols 1995 model)
   env_difference: [0.0, 0.0]    # mean environmental difference (pop1 - pop2), per trait,
                                 #   in generation-0 phenotypic SD units
   cross_mating: 0.0             # proportion of matings between populations (admixture)

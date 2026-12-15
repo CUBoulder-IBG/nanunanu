@@ -44,12 +44,39 @@ Help pages are written for people new to these models: start with `?ETFD.PGS`
 * `simulate(..., override = list(mating = list(r = 0.3)))` changes settings
   without editing the file (parameter sweeps); `nsim =` sets replicates.
 
+## Key terms
+
+ETFD.PGS reports the true values of the parameters of SEM-PGS, a structural
+equation model for parents, children and their polygenic scores (Balbona et
+al., 2021; multivariate version and notation: Lyu et al., 2026). The terms
+used throughout:
+
+| Term | Meaning |
+|---|---|
+| PGS | Polygenic score: a weighted sum of a person's alleles at the "observed" causal variants |
+| Haplotypic PGS, transmitted (T) / non-transmitted (NT) | PGS computed on one genome copy of a parent: the copy the child received (T) or the one it did not (NT); `p` = father, `m` = mother. NT scores can relate to the child's trait only through the family environment ("genetic nurture", Kong et al., 2018) or assortative mating |
+| A_observed, A_latent | Additive genetic variance from causal variants a PGS can capture, and from those it cannot |
+| Latent genetic score (LGS) | The part of the additive genetic value the PGS misses |
+| F, vertical transmission (VT), `f` | The part of a child's trait caused by the parents' traits, and the paths `f` that create it |
+| E | Unique environment: everything not shared with relatives (the remainder) |
+| AM, `mating: r`, copath `mu` | Assortative mating: target correlations between spouses' mating phenotypes; the copath matrix `mu` links spouses' traits so that their covariance is VY·mu·VY (Cloninger, 1980) |
+| Base population, generation 0 | The starting population, before AM or VT have had any effect; every trait has variance 1 there |
+| `delta`, `a` | Direct effects of the PGS and of the latent score on the trait |
+| `k`, `j` | Base-population variance of one haplotypic PGS / latent score (k = 1/2 when the full PGS has variance 1 in generation 0; j = k by convention) |
+| `w`, `v` | Covariance of the child's family environment F with the PGS / latent score (gene-environment covariance) |
+| `thetaT`, `thetaNT` | Covariance of the child's trait with the transmitted / non-transmitted haplotypic PGS |
+| `Omega`, `Gamma` | Covariance of a parent's trait with one of that parent's haplotypic PGS / latent scores |
+| `gc`, `gt` (`hc`, `ht`, `ic`) | AM-induced covariances between haplotypic PGS within a person (cis) and between spouses (trans); the same for latent scores, and latent-with-PGS |
+
+Every output table of parameters has a `description` column that explains each
+row in words, and `?ETFD.PGS` in R has a fuller glossary.
+
 ## Output (one folder per run, or per replicate)
 
 | File | Contents |
 |---|---|
 | `data.csv` | One row per person: IDs, family, role, sex, (population, ancestry), `Y_<trait>`, every true component (`Aobs_`, `Alat_`, `F_`, `E_`, `P_`), mating (`MP_`) and parenting (`PP_`) phenotypes |
-| `sempgs_parameters.csv` | Expected (analytic) and realized SEM-PGS quantities in the target generation, plus the input parameters |
+| `sempgs_parameters.csv` | Input values, and expected (analytic) and realized (whole target generation) SEM-PGS parameters, with a plain-language `description` of each row |
 | `generation_summary.csv` | Means, variances and covariances of all components each generation; target and realized cross-mate correlations |
 | `gwas_sumstats.csv` | Held-out GWAS of each trait on each observed CV (and ancestry-adjusted, with stratification) |
 | `cv_effects.csv` | Allele frequencies and true effects of every CV |
@@ -64,3 +91,17 @@ Help pages are written for people new to these models: start with `?ETFD.PGS`
 `tests/` holds the unit tests (run by `R CMD check`). `dev/` holds the
 Monte Carlo checks of simulated against expected SEM-PGS quantities and the
 comparison with the 2024 multivariate SEM-PGS expectation recursion.
+
+## References
+
+- Aitken, A. C. (1934). Note on selection from a multivariate normal population. *Proceedings of the Edinburgh Mathematical Society*, 4, 106–110. https://doi.org/10.1017/S0013091500008063
+- Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. *Behavior Genetics*, 51, 264–278. https://doi.org/10.1007/s10519-020-10032-w
+- Balding, D. J., & Nichols, R. A. (1995). A method for quantifying differentiation between populations at multi-allelic loci and its implications for investigating identity and paternity. *Genetica*, 96, 3–12. https://doi.org/10.1007/BF01441146
+- Border, R., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. *Science*, 378, 754–761. https://doi.org/10.1126/science.abo2059
+- Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. *Genetical Research*, 36, 133–145. https://doi.org/10.1017/S0016672300019765
+- Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. *Transactions of the Royal Society of Edinburgh*, 52, 399–433. https://doi.org/10.1017/S0080456800012163
+- Keller, M. C., et al. (2009). Modeling extended twin family data I: description of the Cascade model. *Twin Research and Human Genetics*, 12, 8–18. https://doi.org/10.1375/twin.12.1.8
+- Kim, Y., Balbona, J. V., & Keller, M. C. (2021). Bias and precision of parameter estimates from models using polygenic scores to estimate environmental and genetic parental influences. *Behavior Genetics*, 51, 279–288. https://doi.org/10.1007/s10519-020-10033-9
+- Kong, A., et al. (2018). The nature of nurture: effects of parental genotypes. *Science*, 359, 424–428. https://doi.org/10.1126/science.aan6877
+- Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. *eLife*, 15, RP109470 (reviewed preprint). https://doi.org/10.7554/eLife.109470.1
+- Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. *Bioinformatics*, 33, 294–296. https://doi.org/10.1093/bioinformatics/btw606

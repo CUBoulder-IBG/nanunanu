@@ -22,14 +22,21 @@
 #'     stratification) and the unique environment (the remainder). Also the
 #'     phenotypic correlations between traits.
 #'   \item \strong{Projected trajectory.} The expected variances over the
-#'     generations, computed with exact algebra: total variance (VY), additive
-#'     genetic variance (VA), family-environment variance (VF), their
-#'     covariance, and heritability. Assortative mating and vertical
-#'     transmission make these change from generation to generation until an
-#'     equilibrium is reached; the report says whether equilibrium is reached
-#'     by the target generation. It also shows the mating targets and the
-#'     implied copath coefficients, and how the genetic correlation between
-#'     traits changes.
+#'     generations, computed with exact algebra (see
+#'     \code{\link{expected_trajectory}}). Columns: \code{VY}, the trait's
+#'     total variance; \code{VA}, its additive genetic variance; \code{VF}, the
+#'     variance of the family environment created by vertical transmission;
+#'     \code{covAF}, the covariance between the additive genetic value and the
+#'     family environment (gene-environment covariance, which arises because
+#'     parents pass on both); and \code{h2} = VA / VY, the heritability.
+#'     Assortative mating increases VA over the generations (Fisher, 1918) and
+#'     vertical transmission adds VF and covAF; these keep changing until they
+#'     settle at an equilibrium, and the report says whether that happens by
+#'     the target generation (SEM-PGS assumes it has). It also shows the
+#'     target spousal correlations and the "copath" matrix mu that produces
+#'     them (the spousal covariance equals VY x mu x VY; Cloninger, 1980), and
+#'     how the genetic correlation between traits changes (cross-trait
+#'     assortative mating inflates it; Border et al., 2022).
 #'   \item \strong{Dataset size.} Number of families and people, file sizes,
 #'     and whether the last generations will be enlarged (see
 #'     \code{\link{simulate}}).
@@ -46,8 +53,15 @@
 #' @return Invisibly, an object of class \code{etfd_preview} holding the
 #'   checked specification, the expected trajectory
 #'   (see \code{\link{expected_trajectory}}), and the size and time estimates.
+#' @references
+#' Border, R., Athanasiadis, G., Buil, A., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. \emph{Science}, 378, 754-761. \doi{10.1126/science.abo2059}
+#'
+#' Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
+#'
+#' Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. \emph{Transactions of the Royal Society of Edinburgh}, 52, 399-433. \doi{10.1017/S0080456800012163}
 #' @seealso \code{\link{read_spec}}, \code{\link{simulate}},
-#'   \code{\link{expected_trajectory}}.
+#'   \code{\link{expected_trajectory}}, \code{\link{ETFD.PGS-package}}
+#'   (glossary).
 #' @examples
 #' \dontrun{
 #' write_template("my_sim.yml")
@@ -163,6 +177,8 @@ print.etfd_preview <- function(x, ...) {
   show <- sm[sm$generation %in% gens, c("generation", "trait", "VY", "VA", "VF", "covAF", "h2")]
   show[, 3:7] <- round(show[, 3:7], 4)
   print(show, row.names = FALSE)
+  cat("   VY = trait variance; VA = additive genetic variance; VF = family-environment variance\n",
+      "   (vertical transmission); covAF = covariance of A and F; h2 = VA / VY (heritability).\n", sep = "")
   last <- sm[sm$generation == G, ]; prev <- sm[sm$generation == G - 1, ]
   rel <- max(abs(last$VY - prev$VY) / last$VY)
   if (rel < 0.002) cat(sprintf("   Equilibrium: reached (VY changes by < 0.2%% in the last generation).\n"))
@@ -172,7 +188,8 @@ print.etfd_preview <- function(x, ...) {
     cat("   Mating (rows male, columns female): target cross-mate correlations\n")
     print(round(model$R * model$rscale[G], 3))
     Mu <- last_step$Mu; dimnames(Mu) <- dimnames(model$R)
-    cat("   Copath mu at the final mating:\n"); print(round(Mu, 4))
+    cat("   Copath mu at the final mating (the matrix linking spouses' traits: spousal covariance\n",
+        "   = VY x mu x VY; Cloninger 1980; see ?ETFD.PGS):\n", sep = ""); print(round(Mu, 4))
   } else cat("   Mating: random (no assortative mating).\n")
   if (k > 1) {
     S0 <- x$traj$sigs[[1]]; SG <- x$traj$sigs[[G + 1]]

@@ -18,10 +18,12 @@ by \code{\link{read_spec}}.}
 A list with
 \describe{
   \item{\code{summary}}{A data frame with one row per generation and trait:
-    expected total variance (\code{VY}), additive genetic variance
-    (\code{VA}) and its observed part (\code{VAobs}), family-environment
-    variance (\code{VF}), the covariance of A and F (\code{covAF}) and
-    heritability (\code{h2} = VA / VY), and further columns.}
+    expected total variance of the trait (\code{VY}); additive genetic
+    variance (\code{VA}) and the part of it from observed causal variants
+    (\code{VAobs}); variance of the family environment created by vertical
+    transmission (\code{VF}); the covariance between additive genetic value
+    and family environment (\code{covAF}); heritability (\code{h2} = VA /
+    VY); and further columns.}
   \item{\code{sigs}}{The full expected covariance matrix of the state in
     each generation (generation 0 first).}
   \item{\code{feasible}}{For each generation, whether the mating targets
@@ -41,24 +43,43 @@ calculation; use \code{expected_trajectory()} when you want the numbers.
 }
 \details{
 The calculation follows each person's "state": the genetic value carried
-on each of their two haplotypes (separately for observed and latent causal
-variants), the family environment, the unique environment and, with
-stratification, the population environment. Each generation it applies
-(1) assortative mating, which creates covariances between spouses' states
-(using the copath, or Pearson-Aitken, selection formula), and (2)
-transmission, in which a child's haplotype is a random draw of one of the
-parent's two haplotypes and the child's family environment is a weighted sum
-of the parents' parenting phenotypes. This is the same model that the
+on each of their two haplotypes (genome copies), separately for the
+observed and latent causal variants; the family environment; the unique
+environment; and, with stratification, the population environment. The
+expected covariance matrix of the state is updated one generation at a
+time with two steps:
+\enumerate{
+  \item \strong{Assortative mating.} Pairing spouses on their mating
+    phenotypes creates covariances between everything in the husband's state
+    and everything in the wife's. These follow from the target spousal
+    correlations by the multivariate selection formula of Aitken (1934),
+    which is what the copath of Cloninger (1980) expresses in path-model
+    form.
+  \item \strong{Transmission.} A child's haplotype from each parent is,
+    at each causal variant, a random one of that parent's two alleles, so
+    its genetic value is the average of the parent's two haplotype values
+    plus random segregation noise; the child's family environment is a
+    weighted sum of the parents' parenting phenotypes (the \code{f} paths).
+} This is the same model that the
 simulation implements, so the realized values in a simulation should scatter
 around these expectations. With population stratification the calculation
 treats the population as one group, so it is approximate.
 
 The expected SEM-PGS parameters in \code{sempgs_parameters.csv} come from
-this calculation.
+this calculation. It generalizes the expectations derived by path tracing
+in Lyu et al. (2026), and does not assume that equilibrium has been
+reached.
 }
 \examples{
 \dontrun{
 tr <- expected_trajectory("my_sim.yml", generations = 50)
 subset(tr$summary, trait == tr$model$traits[1])
 }
+}
+\references{
+Aitken, A. C. (1934). Note on selection from a multivariate normal population. \emph{Proceedings of the Edinburgh Mathematical Society}, 4, 106-110. \doi{10.1017/S0013091500008063}
+
+Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
+
+Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 }

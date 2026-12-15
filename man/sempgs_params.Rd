@@ -18,16 +18,21 @@ A named list of k x k matrices (k = number of traits): \code{VY},
   \code{Gamma}, \code{thetaT}, \code{thetaNT}, \code{thetaLT},
   \code{thetaLNT}, \code{hapvar_obs}, \code{gc}, \code{gt},
   \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
-  \code{mate_cor} and \code{mu}.
+  \code{mate_cor} and \code{mu}. Each is explained in words in
+  \code{\link{ETFD.PGS-package}} (section "SEM-PGS parameters").
 }
 \description{
 Turns a covariance matrix of father-mother-child measures into the
-quantities of the (multivariate) SEM-PGS model: for example \code{w} (how
-strongly the child's family environment covaries with the child's PGS),
-\code{thetaNT} (how strongly the child's trait covaries with the PGS of the
-parental haplotypes the child did not inherit), or \code{gt} (the covariance
-between the father's and mother's haplotypic PGS created by assortative
-mating). ETFD.PGS uses it to report expected and realized parameters; you
+quantities of the SEM-PGS model (Balbona et al., 2021), in its multivariate
+form and notation (Lyu et al., 2026). SEM-PGS is a structural equation model
+for trios with haplotypic polygenic scores (PGS computed separately on the
+genome copy each parent passed on, "transmitted", and the copy they did not,
+"non-transmitted"). Examples of its quantities: \code{w}, how strongly the
+child's family environment covaries with the PGS (gene-environment
+covariance); \code{thetaNT}, how strongly the child's trait covaries with
+the parents' non-transmitted PGS (the signature of genetic nurture, Kong et
+al., 2018, and of assortative mating); and \code{gt}, the covariance between
+the father's and mother's haplotypic PGS created by assortative mating. ETFD.PGS uses it to report expected and realized parameters; you
 can use it on covariance matrices of your own (for example from a
 simulation you have modified).
 }
@@ -36,10 +41,13 @@ Rows and columns of \code{Q} must be named \code{<measure>_<trait>}, with
 these measures for each trait:
 \describe{
   \item{Yo, Yf, Ym}{Trait of the offspring, father and mother.}
-  \item{Fo}{Offspring family-environment component.}
+  \item{Fo}{Offspring family-environment component: the part of the
+    offspring's trait caused by the parents' traits (vertical transmission).}
   \item{Tp, Tm, NTp, NTm}{Offspring's transmitted and non-transmitted
     haplotypic PGS from the father (p) and mother (m).}
-  \item{LTp, LTm, LNTp, LNTm}{The same for the latent genetic score.}
+  \item{LTp, LTm, LNTp, LNTm}{The same for the latent genetic score: the
+    part of the additive genetic value that the PGS does not capture. It
+    cannot be measured in real data, but a simulation knows it.}
 }
 Paternal and maternal quantities are averaged (for example Omega averages
 the father's and the mother's trait-haplotype covariance). Matrix
@@ -47,4 +55,16 @@ orientation follows Lyu et al. (2026): rows are the downstream variable
 (offspring trait, family environment, latent score, or the male spouse) and
 columns the upstream one (PGS, or the female spouse). See
 \code{\link{ETFD.PGS-package}} for what each parameter means.
+}
+\references{
+Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
+
+Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
+
+Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
+
+Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
+}
+\seealso{
+\code{\link{ETFD.PGS-package}}.
 }

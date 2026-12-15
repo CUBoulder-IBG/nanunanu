@@ -1,5 +1,14 @@
 # Development checks (not part of the installed package)
 
+These scripts check that the simulation does what the algebra says it should.
+"SEM-PGS quantities" are the parameters of the SEM-PGS model (Balbona et al.,
+2021; Lyu et al., 2026), such as `thetaNT` or `gc`; see the "Key terms" table
+in the main README.md, or `?ETFD.PGS`, for what each one means. "Expected"
+values come from the package's exact recursion; "realized" values are measured
+in simulated populations. A z-score is (mean realized - expected) / (standard
+error across replicates); with no bias, about 1 in 370 should exceed 3 in
+absolute value by chance.
+
 * `check_recursion.R`: compares the package's expectation recursion with the
   recursion in `Simulate.Multivariate.NOLD.AM_Aug20.2024_SIMPLIFIED.R`.
 * `mc_check.R spec.yml nreps`: runs replicates and compares realized SEM-PGS

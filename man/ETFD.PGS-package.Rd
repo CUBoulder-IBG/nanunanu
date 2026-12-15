@@ -4,7 +4,7 @@
 \name{ETFD.PGS-package}
 \alias{ETFD.PGS}
 \alias{ETFD.PGS-package}
-\title{ETFD.PGS: simulate families, genotypes and polygenic scores under realistic
+\title{ETFD.PGS: simulate families, genotypes and polygenic scores under
 assortative mating and family influences}
 \description{
 ETFD.PGS simulates a human population forward in time, generation by
@@ -12,19 +12,24 @@ generation, and then samples families from the last generation. You choose
 how genes, the family environment and the unique environment contribute to
 up to three traits, how spouses resemble each other (assortative mating),
 and how parents' traits shape their children's environment (vertical
-transmission). The package produces data that look like what a family or
-biobank study would collect (phenotypes, relationships and, through
+transmission). The package produces data like those a family or biobank
+study would collect (traits, family relationships and, through
 \code{\link{make_pgs}}, polygenic scores), together with the TRUE values of
-the parameters that generated them, so you can see whether a method such as
-SEM-PGS recovers the truth.
+the parameters that generated them. Because the truth is known, you can see
+whether a statistical method recovers it.
 
-Because the true values are known, the most common uses are:
+ETFD.PGS combines two earlier tools of the Keller lab: GeneEvolve, a
+forward-time simulator of genomes in extended families (Tahmasbi & Keller,
+2017), and the simulations used to evaluate the SEM-PGS model (Balbona et
+al., 2021; Lyu et al., 2026). "ETFD" stands for extended twin-family design
+(Keller et al., 2009); "PGS" for polygenic score.
+
+Typical uses:
 \itemize{
   \item checking whether a statistical model gives unbiased estimates when
     its assumptions hold, and how badly it is biased when they do not;
-  \item teaching (for example at the Boulder workshop): showing what
-    assortative mating or vertical transmission does to family
-    resemblance and to polygenic-score associations;
+  \item teaching: showing what assortative mating or vertical transmission
+    does to family resemblance and to polygenic-score associations;
   \item power analysis: how many families are needed to detect an effect.
 }
 }
@@ -50,68 +55,92 @@ takes its default.
 \section{How the simulation works, in brief}{
 
 \enumerate{
-  \item \strong{Generation 0 (the "base population").} Everyone receives
-    genotypes at a set of causal variants (CVs) drawn in Hardy-Weinberg and
-    linkage equilibrium, a family-environment value, and a unique-environment
-    value. Variances are scaled so that every trait has variance 1 in
-    generation 0, and the variance components you enter (for example
-    \code{A_observed: 0.2}) are proportions of that variance. Generation 0 is
-    the reference point of the SEM-PGS model: it is a population that has not
-    yet experienced assortative mating or vertical transmission.
+  \item \strong{Generation 0, the "base population".} Everyone receives
+    genotypes at a set of causal variants, a family-environment value and a
+    unique-environment value. Genotypes are drawn independently at each
+    variant and for each of a person's two genome copies (no linkage
+    disequilibrium; Hardy-Weinberg proportions). Variances are scaled so that
+    every trait has variance 1 in generation 0, and the variance components
+    you enter (for example \code{A_observed: 0.2}) are proportions of that
+    variance. Generation 0 is the reference point of the SEM-PGS model: a
+    population not yet affected by assortative mating or vertical
+    transmission.
   \item \strong{Mating.} In each generation, people are paired so that the
     correlations between spouses' "mating phenotypes" match the targets you
-    set (\code{mating: r}). Close relatives (siblings and first cousins) are
-    not allowed to pair.
-  \item \strong{Reproduction.} Each couple has children. Each child gets one
-    randomly chosen allele from each parent at each CV, a family environment
-    built from the parents' "parenting phenotypes" (vertical transmission,
-    \code{vt: f}), and a new unique environment.
+    set (\code{mating: r}). Siblings and first cousins are not allowed to pair.
+  \item \strong{Reproduction.} Each couple has children. At each causal
+    variant a child receives one of the father's two alleles and one of the
+    mother's, chosen at random (Mendelian segregation). The child's family
+    environment is a weighted sum of the parents' "parenting phenotypes"
+    (vertical transmission, \code{vt: f}), and the child gets a new unique
+    environment.
   \item \strong{Sampling.} After the last generation, families are sampled
     from the final ("target") generation. A separate set of unrelated people
     from the same generation is held out to run a genome-wide association
-    study (GWAS), whose results \code{\link{make_pgs}} can use as PGS weights.
+    study (GWAS: a regression of each trait on each variant, one variant at a
+    time), whose estimates \code{\link{make_pgs}} can use as PGS weights.
 }
 Alongside the simulation, ETFD.PGS computes the EXPECTED value of every
-variance and covariance with exact algebra (a "state-covariance
-recursion"), so you can compare what happened in one simulated population
-with what should happen on average. \code{\link{preview}} shows these
-expectations instantly, before anything is simulated.
+variance and covariance exactly, with matrix algebra that follows the same
+model generation by generation (see \code{\link{expected_trajectory}}). You
+can therefore compare what happened in one simulated population with what
+should happen on average. \code{\link{preview}} shows these expectations
+instantly, before anything is simulated.
 }
 
-\section{Glossary}{
+\section{Glossary of terms}{
 
 \describe{
-  \item{Y}{A trait (phenotype). Each trait has a name you choose (for
-    example \code{edu}); columns in the output are named \code{Y_edu} etc.}
-  \item{CV (causal variant)}{A genetic locus with a true effect on one or
-    more traits. Each CV has two alleles; the minor allele frequency is drawn
-    between \code{maf_min} and \code{maf_max}.}
-  \item{Observed CVs / A_observed (Aobs)}{The CVs that a polygenic score can
-    "see". \code{A_observed} is the proportion of phenotypic variance in
-    generation 0 due to their additive effects. A PGS built with the true
-    effects of these CVs (the default in \code{\link{make_pgs}}) captures
-    exactly this component.}
-  \item{Latent CVs / A_latent (Alat)}{CVs that no PGS uses: the part of the
-    additive genetic variance that a PGS misses (the "missing" or
-    "untagged" heritability). The latent and observed CVs have the same
-    cross-trait genetic correlation.}
-  \item{A}{Total additive genetic value = Aobs + Alat.}
-  \item{F (family environment, vertical transmission)}{The part of a
-    child's trait caused by the parents' traits (for example, educated
-    parents providing more books). It is created by the paths \code{f}
-    (mother to child and father to child) from the parents' "parenting
-    phenotypes". Its variance is not entered directly; it follows from
-    \code{f}.}
-  \item{E (unique environment)}{Everything else: environmental influences
-    not shared with relatives, plus measurement error. Never entered; it is
-    whatever is left so that var(Y) = 1 in generation 0.}
-  \item{P (population environment)}{Only with population stratification: an
-    environmental difference between the two populations.}
-  \item{AM (assortative mating)}{Spouses resembling each other more than
-    chance. Set by a matrix of target correlations between the male and the
-    female mating phenotypes (\code{mating: r}). AM accumulates over
-    generations: it increases genetic variance and creates correlations
-    between genetic variants that would otherwise be independent.}
+  \item{Trait (phenotype), Y}{A measured characteristic, such as years of
+    education or height. Each trait has a name you choose (for example
+    \code{edu}); output columns are named \code{Y_edu} and so on.}
+  \item{Causal variant (CV)}{A position in the genome with two alleles, one
+    of which changes one or more traits. Each CV's minor-allele frequency is
+    drawn between \code{maf_min} and \code{maf_max}. A person carries 0, 1
+    or 2 copies of the effect allele.}
+  \item{Haplotype}{One of a person's two copies of the genome: one came from
+    the father (paternal) and one from the mother (maternal).}
+  \item{Additive genetic value, A}{The sum, over CVs, of each allele's
+    effect: the part of a trait that is passed on genetically on average.
+    Its variance divided by the trait's variance is the (narrow-sense)
+    heritability, h2.}
+  \item{Observed CVs, A_observed (Aobs)}{The CVs that a polygenic score can
+    "see". \code{A_observed} is the proportion of the trait's variance in
+    generation 0 due to them. A PGS built from their true effects (the
+    default of \code{\link{make_pgs}}) captures exactly this component.}
+  \item{Latent CVs, A_latent (Alat)}{CVs that no PGS uses: the part of the
+    additive genetic variance that a PGS misses. Observed and latent CVs have
+    the same cross-trait genetic correlation.}
+  \item{Genetic correlation (rg)}{The correlation between two traits'
+    additive genetic values, arising when the same variants affect both
+    traits (pleiotropy). Entered as \code{correlation: A}.}
+  \item{Family environment, F, and vertical transmission (VT)}{F is the part
+    of a child's trait caused by the parents' traits (for example, parents'
+    education affecting the books in the home). It is created by the paths
+    \code{f} from each parent's "parenting phenotype" to the child's F. Its
+    variance is not entered directly; it follows from \code{f}. Parents pass
+    on both genes and this environment, so a child's genes and F become
+    correlated: a gene-environment covariance.}
+  \item{Genetic nurture}{The effect of parents' genes on their child that
+    works through the environment the parents provide rather than through the
+    genes the child inherits; one consequence of vertical transmission (Kong
+    et al., 2018).}
+  \item{Unique environment, E}{Everything else: environmental influences not
+    shared with relatives, plus measurement error. Never entered; it is
+    whatever is left so that the trait's variance is 1 in generation 0.}
+  \item{Population stratification, P}{Optional: two populations with
+    different allele frequencies (differentiation set by Fst, under the
+    model of Balding & Nichols, 1995) and possibly different mean
+    environments (P). Ancestry differences can then make variants look
+    associated with a trait in a GWAS when they are not.}
+  \item{Assortative mating (AM)}{Spouses resembling each other more than
+    chance. Set by the target correlations between the male and female
+    mating phenotypes (\code{mating: r}). Under AM, alleles that raise a
+    trait tend to come together in the same children, which over the
+    generations increases genetic variance and the resemblance of relatives
+    (Fisher, 1918) and creates correlations between variants that would
+    otherwise be independent. AM on one trait with another (cross-trait AM)
+    also inflates genetic correlations between traits (Border et al., 2022).}
   \item{Mating phenotype}{What people actually sort on when choosing a
     spouse. By default it is the trait itself (\code{phenotypic}); it can
     also be the additive genetic value only (\code{genetic}), the
@@ -120,70 +149,89 @@ expectations instantly, before anything is simulated.
     custom weighted combination of components.}
   \item{Parenting phenotype}{The parental characteristic that shapes the
     child's family environment (same choices as the mating phenotype).}
-  \item{VT (vertical transmission)}{Parent-to-child transmission through the
-    environment, measured by the paths \code{f}.}
-  \item{PGS (polygenic score)}{A weighted sum of a person's alleles at the
-    observed CVs. \code{dPGS} is the full ("diploid") score.}
-  \item{Haplotypic PGS: transmitted (T) and non-transmitted (NT)}{Each parent
-    has two copies (haplotypes) of the genome and passes one to the child.
-    The PGS computed on the copy the child received is the transmitted score
-    (\code{PGS_Tp} from the father, \code{PGS_Tm} from the mother); the PGS
-    of the copy the child did NOT receive is the non-transmitted score
-    (\code{PGS_NTp}, \code{PGS_NTm}). A child's dPGS equals PGS_Tp + PGS_Tm.
-    Non-transmitted scores cannot affect the child through genes, so their
-    association with the child's trait reveals indirect effects (vertical
-    transmission) and the genetic correlations induced by assortative
-    mating.}
+  \item{Copath (mu)}{A way to describe assortative mating in path models:
+    the spouses' traits are linked by a matrix mu chosen so that the
+    covariance between husbands' and wives' traits equals
+    VY_male x mu x VY_female (Cloninger, 1980). The effects of mating on all
+    other variables follow from the selection formula of Aitken (1934).}
+  \item{Polygenic score (PGS)}{A weighted sum of a person's alleles at the
+    observed CVs: an estimate of their genetic predisposition. \code{dPGS}
+    is the full score (both genome copies).}
+  \item{Transmitted (T) and non-transmitted (NT) haplotypic PGS}{A parent
+    passes one of their two haplotypes to the child. The PGS computed on the
+    haplotype the child received is the transmitted score (\code{PGS_Tp}
+    from the father, \code{PGS_Tm} from the mother); the PGS of the haplotype
+    the child did NOT receive is the non-transmitted score (\code{PGS_NTp},
+    \code{PGS_NTm}). A child's dPGS equals PGS_Tp + PGS_Tm. Non-transmitted
+    alleles cannot affect the child through its genes, so their association
+    with the child's trait reveals genetic nurture and the allele
+    correlations created by assortative mating (Kong et al., 2018; Balbona
+    et al., 2021).}
   \item{Latent genetic score (LGS)}{The haplotypic counterpart of the
-    latent genetic component: the part of the direct additive genetic value
-    that the PGS in hand does not capture. SEM-PGS treats it as an
-    unmeasured factor.}
+    latent genetic component: the part of the additive genetic value that
+    the PGS in hand does not capture. SEM-PGS treats it as an unmeasured
+    (latent) variable (Lyu et al., 2026).}
+  \item{SEM-PGS}{A structural equation model, fitted to trios (father,
+    mother, child) with transmitted and non-transmitted haplotypic PGS, that
+    estimates direct genetic effects, vertical transmission, assortative
+    mating and gene-environment covariance together (Balbona et al., 2021;
+    multivariate version: Lyu et al., 2026).}
   \item{Target generation}{The last simulated generation; families and the
     held-out GWAS sample come from it.}
-  \item{Expected vs realized}{"Expected" values come from algebra and are
-    what you would get on average over infinitely many replicate
-    populations. "Realized" values are computed in the simulated population
-    or sample and differ from the expected values by chance (and, slightly,
-    because a finite number of CVs is simulated).}
+  \item{Equilibrium}{Under assortative mating and vertical transmission,
+    variances change from generation to generation until they settle;
+    SEM-PGS assumes they have settled. \code{\link{preview}} says whether
+    they have by the target generation.}
+  \item{Expected vs realized}{"Expected" values come from algebra: the
+    average over infinitely many replicate populations. "Realized" values
+    are computed in the simulated population or sample, and differ from the
+    expected values by chance (and slightly because a finite number of CVs
+    is simulated).}
 }
 }
 
-\section{SEM-PGS parameter names}{
+\section{SEM-PGS parameters (the names used in output files)}{
 
-The parameters reported in \code{sempgs_parameters.csv} and by
-\code{\link{make_pgs}} follow Balbona et al. (2021) and Lyu et al. (2026).
-For two or three traits each is a matrix; rows are the "downstream" trait
-(the offspring trait, the family environment, or the latent score) and
-columns the "upstream" one (the PGS, or the parental trait).
+Output files and printouts use short names for the parameters of SEM-PGS,
+following the notation of Lyu et al. (2026), which extends Balbona et al.
+(2021) to several traits. Each file also has a \code{description} column
+explaining every row in words. With two or three traits each parameter is a
+matrix: the \code{row} is the "downstream" variable (the offspring's trait,
+the family environment, a latent score, or the husband) and the \code{col}
+the "upstream" one (the PGS, the parent's trait, or the wife).
 \describe{
-  \item{delta}{Direct effect of a person's PGS on their own trait.}
+  \item{delta (\eqn{\delta})}{Direct effect of a person's PGS on their own
+    trait.}
   \item{a}{Direct effect of the latent genetic score on the trait.}
-  \item{k}{Variance (and cross-trait covariance) of each haplotypic PGS in
-    the base population. Equal to 1/2 when the full PGS has variance 1 in
-    generation 0.}
-  \item{j}{The same for the latent score (fixed equal to k by convention).}
-  \item{f}{Vertical-transmission paths, parental trait (column) to offspring
-    family environment (row).}
-  \item{w, v}{Covariance of the offspring's family environment F with the
-    offspring's own PGS (w) and own latent score (v). Both arise because
-    parents who pass on genes also provide the environment.}
-  \item{Omega, Gamma}{Covariance of a parent's trait with one of that
-    parent's haplotypic PGS (Omega) or latent scores (Gamma).}
-  \item{thetaT, thetaNT}{Covariance of the child's trait with the sum of the
-    transmitted (thetaT) or non-transmitted (thetaNT) haplotypic PGS.}
-  \item{thetaLT, thetaLNT}{The same for the latent score.}
-  \item{hapvar_obs, hapvar_lat}{Variance of a haplotypic PGS (latent score)
-    in the target generation. Larger than k (j) under assortative mating.}
-  \item{gc, gt (hc, ht)}{Covariances between haplotypic PGS (latent scores):
-    within one parent's two haplotypes (gc, "cis") and between the father's
-    and mother's haplotypes (gt, "trans"). Zero in generation 0; created by
-    assortative mating.}
-  \item{ic}{Covariance between a latent score and a PGS (rows latent,
-    columns PGS) created by assortative mating.}
+  \item{k, j}{Variance (and cross-trait covariance) of one haplotypic PGS
+    (k) or latent score (j) in the base population. k = 1/2 when the full
+    PGS has variance 1 in generation 0; j = k by convention.}
+  \item{f}{Vertical-transmission paths: from a parent's parenting phenotype
+    (column) to the child's family environment (row); \code{f_paternal} and
+    \code{f_maternal}.}
+  \item{w, v}{Gene-environment covariance: covariance of the child's family
+    environment F with the PGS (w) or latent score (v).}
+  \item{Omega (\eqn{\Omega}), Gamma (\eqn{\Gamma})}{Covariance of a parent's
+    trait with one of that parent's haplotypic PGS (Omega) or latent scores
+    (Gamma).}
+  \item{thetaT, thetaNT (\eqn{\theta_T}, \eqn{\theta_{NT}})}{Covariance of
+    the child's trait with the transmitted (thetaT) or non-transmitted
+    (thetaNT) haplotypic PGS, summed over father and mother. thetaNT is the
+    signature of genetic nurture and assortative mating.}
+  \item{thetaLT, thetaLNT}{The same for the latent score (not observable in
+    real data; reported because the simulation knows it).}
+  \item{gc, gt (\eqn{g_c}, \eqn{g_t})}{Covariances between haplotypic PGS
+    created by assortative mating: between the two haplotypes within one
+    person (gc, "cis") and between the father's and mother's haplotypes
+    (gt, "trans"). Both are 0 under random mating.}
+  \item{hc, ht, ic}{The same for latent scores (hc, ht), and between a
+    latent score and a PGS within a person (ic).}
+  \item{hapvar_obs, hapvar_lat}{Variance of one haplotypic PGS (k + gc) or
+    latent score (j + hc) in the offspring generation.}
+  \item{VY, VY_parents, VF}{Phenotypic (co)variance in offspring and
+    parents, and family-environment (co)variance.}
   \item{mate_cov, mate_cor, mu}{Spousal covariance and correlation of the
-    traits (rows male, columns female), and the copath coefficient mu, defined
-    so that the spousal covariance equals VY mu VY.}
-  \item{VY, VF}{Phenotypic and family-environment (co)variance.}
+    traits, and the copath matrix mu.}
 }
 }
 
@@ -191,21 +239,26 @@ columns the "upstream" one (the PGS, or the parental trait).
 
 \describe{
   \item{\code{data.csv}}{One row per sampled person (parents and children
-    of each family): IDs, family, role, generation, sex, each trait
-    (\code{Y_}), each true component (\code{Aobs_}, \code{Alat_}, \code{F_},
-    \code{E_}, and \code{P_} with stratification), and the mating
-    (\code{MP_}) and parenting (\code{PP_}) phenotypes. The parents'
-    \code{Father.ID}/\code{Mother.ID} point to the grandparents, who are not
-    rows in this design but whose genomes are kept for \code{make_pgs}.}
-  \item{\code{sempgs_parameters.csv}}{True SEM-PGS parameters for the PGS
-    that captures exactly the observed CVs: expected (algebra) and realized
-    (computed in the WHOLE target generation, not only the sample), plus the
-    input values.}
+    of each family): IDs, family, role, generation, sex (\code{male}),
+    population and ancestry (with stratification), each trait (\code{Y_}),
+    each true component (\code{Aobs_}, \code{Alat_}, \code{F_}, \code{E_},
+    and \code{P_} with stratification), and the mating (\code{MP_}) and
+    parenting (\code{PP_}) phenotypes. The parents' \code{Father.ID} and
+    \code{Mother.ID} point to the grandparents, who are not rows in this
+    design but whose genomes are kept for \code{make_pgs}.}
+  \item{\code{sempgs_parameters.csv}}{True SEM-PGS parameters (see above)
+    for the PGS that captures exactly the observed CVs: the input values,
+    the expected values (\code{value_expected}), and realized values
+    computed in the WHOLE target generation (\code{value_realized}), with a
+    \code{description} of each row.}
   \item{\code{generation_summary.csv}}{Means, variances and covariances of
-    every component in every generation, and spousal correlations.}
+    every component in every generation; spousal correlations (target and
+    achieved).}
   \item{\code{cv_effects.csv}}{Each CV's allele frequency and true effect on
     each trait.}
-  \item{\code{gwas_sumstats.csv}}{GWAS results from the held-out sample.}
+  \item{\code{gwas_sumstats.csv}}{GWAS results from the held-out sample:
+    effect estimate (\code{beta}), standard error, and, with
+    stratification, estimates adjusted for ancestry (\code{beta_adj}).}
   \item{\code{haplotypes.rds}}{Genomes of the sampled people, their parents
     and grandparents, used by \code{make_pgs}.}
   \item{\code{resolved_spec.yml}}{Every setting actually used (defaults
@@ -224,15 +277,25 @@ preset scenarios are planned. See DESIGN.md in the source package.
 }
 
 \references{
-Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental
-effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278.
+Aitken, A. C. (1934). Note on selection from a multivariate normal population. \emph{Proceedings of the Edinburgh Mathematical Society}, 4, 106-110. \doi{10.1017/S0013091500008063}
 
-Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate
-SEM-PGS model: using polygenic scores to investigate cross-trait genetic
-nurture and assortative mating. \emph{eLife} (reviewed preprint).
+Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
 
-Keller, M. C., et al. (2009). Modeling extended twin family data I.
-\emph{Twin Research and Human Genetics}, 12, 8-18.
+Balding, D. J., & Nichols, R. A. (1995). A method for quantifying differentiation between populations at multi-allelic loci and its implications for investigating identity and paternity. \emph{Genetica}, 96, 3-12. \doi{10.1007/BF01441146}
+
+Border, R., Athanasiadis, G., Buil, A., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. \emph{Science}, 378, 754-761. \doi{10.1126/science.abo2059}
+
+Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
+
+Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. \emph{Transactions of the Royal Society of Edinburgh}, 52, 399-433. \doi{10.1017/S0080456800012163}
+
+Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes, H. H. M., & Eaves, L. J. (2009). Modeling extended twin family data I: description of the Cascade model. \emph{Twin Research and Human Genetics}, 12, 8-18. \doi{10.1375/twin.12.1.8}
+
+Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
+
+Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
+
+Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
 }
 \author{
 \strong{Maintainer}: Matthew C. Keller \email{matthew.c.keller@gmail.com}

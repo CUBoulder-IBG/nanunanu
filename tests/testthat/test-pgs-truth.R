@@ -44,3 +44,12 @@ test_that("noisy PGS: truth is defined relative to the PGS and checks flag pleio
   tt <- p$truth[p$truth$parameter %in% c("w", "thetaNT", "Omega", "hapvar_obs", "gt"), ]
   expect_lt(max(abs(tt$expected - tt$realized_sample)), 0.04)
 })
+
+test_that("every parameter in the output tables is explained in words", {
+  dir <- file.path(tempdir(), "etfd_test_truth")
+  if (!file.exists(file.path(dir, "haplotypes.rds"))) simulate(pgs_spec(dir), quiet = TRUE)
+  pr <- data.table::fread(file.path(dir, "sempgs_parameters.csv"))
+  expect_true(all(nzchar(pr$description)))
+  p <- make_pgs(dir, write = FALSE)
+  expect_true(all(nzchar(p$truth$description)))
+})

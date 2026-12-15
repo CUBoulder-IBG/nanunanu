@@ -94,20 +94,32 @@
 #'
 #' @details
 #' The calculation follows each person's "state": the genetic value carried
-#' on each of their two haplotypes (separately for observed and latent causal
-#' variants), the family environment, the unique environment and, with
-#' stratification, the population environment. Each generation it applies
-#' (1) assortative mating, which creates covariances between spouses' states
-#' (using the copath, or Pearson-Aitken, selection formula), and (2)
-#' transmission, in which a child's haplotype is a random draw of one of the
-#' parent's two haplotypes and the child's family environment is a weighted sum
-#' of the parents' parenting phenotypes. This is the same model that the
+#' on each of their two haplotypes (genome copies), separately for the
+#' observed and latent causal variants; the family environment; the unique
+#' environment; and, with stratification, the population environment. The
+#' expected covariance matrix of the state is updated one generation at a
+#' time with two steps:
+#' \enumerate{
+#'   \item \strong{Assortative mating.} Pairing spouses on their mating
+#'     phenotypes creates covariances between everything in the husband's state
+#'     and everything in the wife's. These follow from the target spousal
+#'     correlations by the multivariate selection formula of Aitken (1934),
+#'     which is what the copath of Cloninger (1980) expresses in path-model
+#'     form.
+#'   \item \strong{Transmission.} A child's haplotype from each parent is,
+#'     at each causal variant, a random one of that parent's two alleles, so
+#'     its genetic value is the average of the parent's two haplotype values
+#'     plus random segregation noise; the child's family environment is a
+#'     weighted sum of the parents' parenting phenotypes (the \code{f} paths).
+#' } This is the same model that the
 #' simulation implements, so the realized values in a simulation should scatter
 #' around these expectations. With population stratification the calculation
 #' treats the population as one group, so it is approximate.
 #'
 #' The expected SEM-PGS parameters in \code{sempgs_parameters.csv} come from
-#' this calculation.
+#' this calculation. It generalizes the expectations derived by path tracing
+#' in Lyu et al. (2026), and does not assume that equilibrium has been
+#' reached.
 #'
 #' @param spec The path of a YAML settings file, or a specification returned
 #'   by \code{\link{read_spec}}.
@@ -116,10 +128,12 @@
 #' @return A list with
 #' \describe{
 #'   \item{\code{summary}}{A data frame with one row per generation and trait:
-#'     expected total variance (\code{VY}), additive genetic variance
-#'     (\code{VA}) and its observed part (\code{VAobs}), family-environment
-#'     variance (\code{VF}), the covariance of A and F (\code{covAF}) and
-#'     heritability (\code{h2} = VA / VY), and further columns.}
+#'     expected total variance of the trait (\code{VY}); additive genetic
+#'     variance (\code{VA}) and the part of it from observed causal variants
+#'     (\code{VAobs}); variance of the family environment created by vertical
+#'     transmission (\code{VF}); the covariance between additive genetic value
+#'     and family environment (\code{covAF}); heritability (\code{h2} = VA /
+#'     VY); and further columns.}
 #'   \item{\code{sigs}}{The full expected covariance matrix of the state in
 #'     each generation (generation 0 first).}
 #'   \item{\code{feasible}}{For each generation, whether the mating targets
@@ -129,6 +143,12 @@
 #'     computed (see \code{\link{sempgs_params}}).}
 #'   \item{\code{model}, \code{st}, \code{steps}}{Internal details.}
 #' }
+#' @references
+#' Aitken, A. C. (1934). Note on selection from a multivariate normal population. \emph{Proceedings of the Edinburgh Mathematical Society}, 4, 106-110. \doi{10.1017/S0013091500008063}
+#'
+#' Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
+#'
+#' Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 #' @examples
 #' \dontrun{
 #' tr <- expected_trajectory("my_sim.yml", generations = 50)
@@ -216,12 +236,16 @@ expected_trajectory <- function(spec, generations = NULL) {
 #'
 #' @description
 #' Turns a covariance matrix of father-mother-child measures into the
-#' quantities of the (multivariate) SEM-PGS model: for example \code{w} (how
-#' strongly the child's family environment covaries with the child's PGS),
-#' \code{thetaNT} (how strongly the child's trait covaries with the PGS of the
-#' parental haplotypes the child did not inherit), or \code{gt} (the covariance
-#' between the father's and mother's haplotypic PGS created by assortative
-#' mating). ETFD.PGS uses it to report expected and realized parameters; you
+#' quantities of the SEM-PGS model (Balbona et al., 2021), in its multivariate
+#' form and notation (Lyu et al., 2026). SEM-PGS is a structural equation model
+#' for trios with haplotypic polygenic scores (PGS computed separately on the
+#' genome copy each parent passed on, "transmitted", and the copy they did not,
+#' "non-transmitted"). Examples of its quantities: \code{w}, how strongly the
+#' child's family environment covaries with the PGS (gene-environment
+#' covariance); \code{thetaNT}, how strongly the child's trait covaries with
+#' the parents' non-transmitted PGS (the signature of genetic nurture, Kong et
+#' al., 2018, and of assortative mating); and \code{gt}, the covariance between
+#' the father's and mother's haplotypic PGS created by assortative mating. ETFD.PGS uses it to report expected and realized parameters; you
 #' can use it on covariance matrices of your own (for example from a
 #' simulation you have modified).
 #'
@@ -230,10 +254,13 @@ expected_trajectory <- function(spec, generations = NULL) {
 #' these measures for each trait:
 #' \describe{
 #'   \item{Yo, Yf, Ym}{Trait of the offspring, father and mother.}
-#'   \item{Fo}{Offspring family-environment component.}
+#'   \item{Fo}{Offspring family-environment component: the part of the
+#'     offspring's trait caused by the parents' traits (vertical transmission).}
 #'   \item{Tp, Tm, NTp, NTm}{Offspring's transmitted and non-transmitted
 #'     haplotypic PGS from the father (p) and mother (m).}
-#'   \item{LTp, LTm, LNTp, LNTm}{The same for the latent genetic score.}
+#'   \item{LTp, LTm, LNTp, LNTm}{The same for the latent genetic score: the
+#'     part of the additive genetic value that the PGS does not capture. It
+#'     cannot be measured in real data, but a simulation knows it.}
 #' }
 #' Paternal and maternal quantities are averaged (for example Omega averages
 #' the father's and the mother's trait-haplotype covariance). Matrix
@@ -242,6 +269,14 @@ expected_trajectory <- function(spec, generations = NULL) {
 #' columns the upstream one (PGS, or the female spouse). See
 #' \code{\link{ETFD.PGS-package}} for what each parameter means.
 #'
+#' @references
+#' Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
+#'
+#' Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
+#'
+#' Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
+#'
+#' Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 #' @param Q A covariance matrix with named rows and columns as described in
 #'   Details.
 #' @param traits The trait names used in the row and column names.
@@ -250,7 +285,9 @@ expected_trajectory <- function(spec, generations = NULL) {
 #'   \code{Gamma}, \code{thetaT}, \code{thetaNT}, \code{thetaLT},
 #'   \code{thetaLNT}, \code{hapvar_obs}, \code{gc}, \code{gt},
 #'   \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
-#'   \code{mate_cor} and \code{mu}.
+#'   \code{mate_cor} and \code{mu}. Each is explained in words in
+#'   \code{\link{ETFD.PGS-package}} (section "SEM-PGS parameters").
+#' @seealso \code{\link{ETFD.PGS-package}}.
 #' @export
 sempgs_params <- function(Q, traits) {
   g <- function(a, b) Q[paste0(a, "_", traits), paste0(b, "_", traits), drop = FALSE]

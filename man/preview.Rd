@@ -40,14 +40,21 @@ The report has six parts:
     stratification) and the unique environment (the remainder). Also the
     phenotypic correlations between traits.
   \item \strong{Projected trajectory.} The expected variances over the
-    generations, computed with exact algebra: total variance (VY), additive
-    genetic variance (VA), family-environment variance (VF), their
-    covariance, and heritability. Assortative mating and vertical
-    transmission make these change from generation to generation until an
-    equilibrium is reached; the report says whether equilibrium is reached
-    by the target generation. It also shows the mating targets and the
-    implied copath coefficients, and how the genetic correlation between
-    traits changes.
+    generations, computed with exact algebra (see
+    \code{\link{expected_trajectory}}). Columns: \code{VY}, the trait's
+    total variance; \code{VA}, its additive genetic variance; \code{VF}, the
+    variance of the family environment created by vertical transmission;
+    \code{covAF}, the covariance between the additive genetic value and the
+    family environment (gene-environment covariance, which arises because
+    parents pass on both); and \code{h2} = VA / VY, the heritability.
+    Assortative mating increases VA over the generations (Fisher, 1918) and
+    vertical transmission adds VF and covAF; these keep changing until they
+    settle at an equilibrium, and the report says whether that happens by
+    the target generation (SEM-PGS assumes it has). It also shows the
+    target spousal correlations and the "copath" matrix mu that produces
+    them (the spousal covariance equals VY x mu x VY; Cloninger, 1980), and
+    how the genetic correlation between traits changes (cross-trait
+    assortative mating inflates it; Border et al., 2022).
   \item \strong{Dataset size.} Number of families and people, file sizes,
     and whether the last generations will be enlarged (see
     \code{\link{simulate}}).
@@ -63,7 +70,15 @@ preview("my_sim.yml")
 preview("my_sim.yml", override = list(mating = list(r = 0.5)))
 }
 }
+\references{
+Border, R., Athanasiadis, G., Buil, A., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. \emph{Science}, 378, 754-761. \doi{10.1126/science.abo2059}
+
+Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
+
+Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. \emph{Transactions of the Royal Society of Edinburgh}, 52, 399-433. \doi{10.1017/S0080456800012163}
+}
 \seealso{
 \code{\link{read_spec}}, \code{\link{simulate}},
-  \code{\link{expected_trajectory}}.
+  \code{\link{expected_trajectory}}, \code{\link{ETFD.PGS-package}}
+  (glossary).
 }

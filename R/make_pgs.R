@@ -5,9 +5,16 @@
 #' @description
 #' Builds polygenic scores (PGS) for everyone in a finished simulation's sample
 #' and reports the TRUE values of the SEM-PGS parameters for exactly that PGS.
-#' For every sampled person you get the full score (\code{dPGS}) and the four
-#' haplotypic scores used by SEM-PGS and related models: transmitted and
-#' non-transmitted, from the father and from the mother. The scores are
+#' A PGS is a weighted sum of a person's alleles: an estimate of their
+#' genetic predisposition for a trait. For every sampled person you get the
+#' full score (\code{dPGS}) and four "haplotypic" scores, each computed on one
+#' copy of the genome: the copy the person received from the father
+#' (\code{PGS_Tp}, transmitted) and the father's other copy, which the person
+#' did not receive (\code{PGS_NTp}, non-transmitted), and likewise from the
+#' mother (\code{PGS_Tm}, \code{PGS_NTm}). Non-transmitted scores matter
+#' because they can be associated with the child's trait only through the
+#' environment the parents provide or through assortative mating, not through
+#' the child's own genes (Kong et al., 2018; Balbona et al., 2021). The scores are
 #' returned (and written to \code{pgs_<label>.csv}) keyed by \code{ID}, so they
 #' merge directly with \code{data.csv}.
 #'
@@ -41,22 +48,36 @@
 #' }
 #'
 #' @section What "true SEM-PGS parameters" means for an imperfect PGS:
-#' SEM-PGS splits the additive genetic value into two parts: the part
-#' captured by the PGS you have, and a latent remainder. The model's parameters
-#' are therefore defined relative to a particular PGS: a better PGS has a
-#' larger \code{delta} and a smaller \code{a}, even though the biology is the
-#' same. \code{make_pgs()} follows the same definitions for every PGS:
+#' SEM-PGS (Balbona et al., 2021; Lyu et al., 2026) is a structural equation
+#' model for trios (father, mother, child) with haplotypic PGS. It splits each
+#' trait's additive genetic value into two parts: the part captured by the PGS
+#' you have, whose effect on the trait is called \code{delta}, and a latent
+#' (unmeasured) remainder, the "latent genetic score", whose effect is called
+#' \code{a}. The model's parameters are therefore defined relative to a
+#' particular PGS: a better PGS has a larger \code{delta} and a smaller
+#' \code{a}, even though the biology is the same. \code{make_pgs()} uses the
+#' same definitions for every PGS:
 #' \itemize{
 #'   \item \code{delta} is the regression, in the base population (generation
-#'     0), of a trait's direct additive genetic value on that trait's PGS;
+#'     0, before assortative mating or vertical transmission have had any
+#'     effect), of a trait's direct additive genetic value (the sum of the
+#'     true effects of all its causal variants) on that trait's PGS;
 #'   \item the latent genetic score is what remains of the direct additive
 #'     genetic value after removing \code{delta} times the PGS. By construction
 #'     it is uncorrelated with the same trait's PGS in the base population, as
-#'     SEM-PGS assumes. It is scaled so that its base variance equals the PGS's
-#'     (j = k, the convention in Lyu et al.), and \code{a} is its effect;
-#'   \item all other quantities (w, v, Omega, Gamma, thetaT, thetaNT, the
-#'     haplotypic variances and covariances, ...) are then computed for this
-#'     PGS and this latent score.
+#'     SEM-PGS assumes. It is scaled so that its base-population variance per
+#'     haplotype (\code{j}) equals the PGS's (\code{k}), the convention of Lyu
+#'     et al. (2026), and \code{a} is its effect;
+#'   \item all other quantities are then computed for this PGS and this latent
+#'     score. These include, for example, \code{w} (covariance between the
+#'     child's family environment and the PGS: gene-environment covariance),
+#'     \code{thetaNT} (covariance between the child's trait and the parents'
+#'     non-transmitted haplotypic PGS: the signature of genetic nurture and
+#'     assortative mating; Kong et al., 2018) and \code{gt} (covariance between
+#'     the father's and mother's haplotypic PGS created by assortative mating).
+#'     Every quantity is listed and explained in words in the
+#'     \code{description} column of the output, and in
+#'     \code{\link{ETFD.PGS-package}}.
 #' }
 #' With \code{weights = "true"} this reproduces the simulated values exactly.
 #' For noisy weights, \code{delta} is smaller, \code{a} larger, and the
@@ -93,7 +114,10 @@
 #'     trait 1's genetic value; because the same variants affect trait 2, the
 #'     missed part is correlated with trait 2's PGS.
 #'   \item The cross-trait genetic correlation is the same for the PGS part as
-#'     for the latent part (k12 = j12 on the correlation scale). Noise in the
+#'     for the latent part. In the notation of Lyu et al. (2026), the
+#'     base-population covariance between the two traits' haplotypic PGS (k12)
+#'     equals that between their latent scores (j12), on the correlation
+#'     scale. Noise in the
 #'     weights that is uncorrelated across traits (\code{noise_cor = 0})
 #'     lowers the correlation between the two PGS; noise that is correlated
 #'     across traits (as with overlapping GWAS samples) can raise it.
@@ -106,6 +130,8 @@
 #' biased cross-trait estimates even with infinite data. That bias is a real
 #' property of using an imperfect PGS, which is exactly what a simulation can
 #' measure: compare the estimates with the true values in \code{x$truth}.
+#' (Lyu et al., 2026, discuss these assumptions; Kim et al., 2021, studied the
+#' bias and precision of PGS-based parental-effect models more generally.)
 #'
 #' @section How noise is added and how r2 is reached:
 #' For \code{"direct"} and \code{"population"}, normally distributed noise is
@@ -119,8 +145,10 @@
 #' because that is the generation in which a real PGS would be evaluated.
 #'
 #' @section Scaling of the scores:
-#' A PGS has no natural units, and SEM-PGS estimates depend on the scale only
-#' through k. The options are:
+#' A PGS has no natural units. SEM-PGS fixes the scale through k, the variance
+#' of one haplotypic PGS in the base population (generation 0, before
+#' assortative mating and vertical transmission); other parameters, such as
+#' delta, change with the scale accordingly. The options are:
 #' \describe{
 #'   \item{\code{"base"} (default)}{dPGS has variance 1 in the base population
 #'     (generation 0), so each haplotypic score has base variance k = 1/2. This
@@ -173,8 +201,9 @@
 #'     receive from) the grandparents.}
 #'   \item{\code{truth}}{The true parameters for this PGS (see above): a long
 #'     table with columns \code{parameter}, \code{row}, \code{col},
-#'     \code{expected} and \code{realized_sample}. Rows labelled
-#'     \code{CHECK:} are the assumption checks.}
+#'     \code{expected}, \code{realized_sample} and \code{description} (what
+#'     the row means, in words). Rows whose parameter starts with
+#'     \code{check_} are the assumption checks.}
 #'   \item{\code{info}}{Details: the r2 targeted, reached and maximal; the
 #'     noise scale; the implied k; \code{delta}, \code{a} and \code{j} for this
 #'     PGS; the assumption checks (\code{diagnostics}); simple realized
@@ -183,6 +212,16 @@
 #' }
 #' Printing the object gives a plain-language summary.
 #'
+#' @references
+#' Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
+#'
+#' Kim, Y., Balbona, J. V., & Keller, M. C. (2021). Bias and precision of parameter estimates from models using polygenic scores to estimate environmental and genetic parental influences. \emph{Behavior Genetics}, 51, 279-288. \doi{10.1007/s10519-020-10033-9}
+#'
+#' Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
+#'
+#' Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
+#' @seealso \code{\link{ETFD.PGS-package}} for a glossary and the meaning of
+#'   every parameter name; \code{\link{simulate}}.
 #' @examples
 #' \dontrun{
 #' sim <- simulate("my_sim.yml")
@@ -190,7 +229,7 @@
 #' noisy   <- make_pgs(sim, weights = "population",
 #'                     r2 = c(0.05, 0.10), label = "gwas", seed = 1)
 #' noisy                                          # summary and assumption checks
-#' subset(noisy$truth, parameter %in% c("delta (PGS -> Y path)", "w", "thetaNT"))
+#' subset(noisy$truth, parameter %in% c("delta", "a", "w", "thetaNT"))
 #' d <- merge(data.table::fread(file.path(sim$directory, "data.csv")),
 #'            noisy$scores, by = "ID")
 #' }
@@ -378,7 +417,9 @@ print.etfd_pgs <- function(x, ...) {
       "delta, a: true SEM-PGS paths for THIS PGS (base population): delta is the effect of the\n",
       "  PGS, a the effect of the latent score (everything in the direct additive genetic value\n",
       "  that this PGS does not capture). With weights = 'true' these equal the simulated paths.\n", sep = "")
-  cat("\nImplied k (base haplotypic PGS (co)variance on this scale):\n"); print(round(i$k, 4))
+  cat("\nk: variance (diagonal) and cross-trait covariance of one haplotypic PGS in generation 0,\n",
+      "on the scale of these scores (1/2 when the full PGS has variance 1 in generation 0):\n", sep = "")
+  print(round(i$k, 4))
   d <- i$diagnostics
   if (!is.null(d) && nrow(d)) {
     cat("\nAssumption checks for multivariate SEM-PGS (see ?make_pgs, 'Assumption checks'):\n")
@@ -393,7 +434,8 @@ print.etfd_pgs <- function(x, ...) {
   if (!is.null(x$file)) cat("Scores written to:      ", x$file, "\n", sep = "")
   if (!is.null(x$truth_file)) cat("True values written to: ", x$truth_file, "\n", sep = "")
   cat("Merge the scores with the main data by 'ID'. True SEM-PGS values (expected and\n",
-      "realized in the sample) for this PGS are in x$truth.\n", sep = "")
+      "realized in the sample) for this PGS, each explained in words, are in x$truth.\n",
+      "Parameter names follow Lyu et al. (2026, eLife); see ?ETFD.PGS for a glossary.\n", sep = "")
   invisible(x)
 }
 

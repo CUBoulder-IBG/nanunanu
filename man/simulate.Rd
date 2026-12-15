@@ -35,11 +35,18 @@ Invisibly, an object of class \code{etfd_sim}: the output
   \code{\link{load_sim}}.
 }
 \description{
-Runs the forward-time simulation described by a settings (YAML) file and
-writes the results to disk: the sampled families (\code{data.csv}), the true
-SEM-PGS parameters, generation-by-generation summaries, GWAS results from a
-held-out sample, and the genomes needed by \code{\link{make_pgs}}. See
-\code{\link{ETFD.PGS-package}} for a description of each output file.
+Runs the simulation described by a settings (YAML) file and writes the
+results to disk. "Forward-time" means that the population is simulated one
+generation after another, from a starting population (generation 0) to the
+last ("target") generation, as in GeneEvolve (Tahmasbi & Keller, 2017).
+The results are: the sampled families (\code{data.csv}); the true values
+of the parameters of the SEM-PGS model (a model of parents, children and
+their polygenic scores; Balbona et al., 2021; Lyu et al., 2026);
+generation-by-generation summaries; the results of a genome-wide
+association study (GWAS) run in a separate sample of unrelated people; and
+the genomes needed by \code{\link{make_pgs}}. See
+\code{\link{ETFD.PGS-package}} for a glossary of terms and a description
+of each output file.
 
 The file is always checked first with \code{\link{read_spec}}; if there is
 any problem, every problem is listed (with line numbers) and nothing is run.
@@ -55,7 +62,9 @@ packages.
 
 \strong{What happens during a run.} Generation 0 is created with the
 variance components you entered. Then, for each generation, people are
-paired so that spouses' mating phenotypes reach the target correlations,
+paired so that spouses' mating phenotypes (what people sort on when
+choosing a spouse; see \code{\link{ETFD.PGS-package}}) reach the target
+correlations,
 couples have children (who receive one allele from each parent at each
 causal variant, a family environment shaped by the parents, and a new unique
 environment), and the children become the next generation. Afterwards,
@@ -96,6 +105,13 @@ sims <- simulate("my_sim.yml", nsim = 20,
                                  replicates = list(cores = 4),
                                  output = list(directory = "out_r04")))
 }
+}
+\references{
+Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
+
+Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
+
+Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
 }
 \seealso{
 \code{\link{preview}}, \code{\link{make_pgs}},

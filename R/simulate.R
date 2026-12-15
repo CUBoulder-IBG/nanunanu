@@ -3,11 +3,18 @@
 #' Run a simulation
 #'
 #' @description
-#' Runs the forward-time simulation described by a settings (YAML) file and
-#' writes the results to disk: the sampled families (\code{data.csv}), the true
-#' SEM-PGS parameters, generation-by-generation summaries, GWAS results from a
-#' held-out sample, and the genomes needed by \code{\link{make_pgs}}. See
-#' \code{\link{ETFD.PGS-package}} for a description of each output file.
+#' Runs the simulation described by a settings (YAML) file and writes the
+#' results to disk. "Forward-time" means that the population is simulated one
+#' generation after another, from a starting population (generation 0) to the
+#' last ("target") generation, as in GeneEvolve (Tahmasbi & Keller, 2017).
+#' The results are: the sampled families (\code{data.csv}); the true values
+#' of the parameters of the SEM-PGS model (a model of parents, children and
+#' their polygenic scores; Balbona et al., 2021; Lyu et al., 2026);
+#' generation-by-generation summaries; the results of a genome-wide
+#' association study (GWAS) run in a separate sample of unrelated people; and
+#' the genomes needed by \code{\link{make_pgs}}. See
+#' \code{\link{ETFD.PGS-package}} for a glossary of terms and a description
+#' of each output file.
 #'
 #' The file is always checked first with \code{\link{read_spec}}; if there is
 #' any problem, every problem is listed (with line numbers) and nothing is run.
@@ -23,7 +30,9 @@
 #'
 #' \strong{What happens during a run.} Generation 0 is created with the
 #' variance components you entered. Then, for each generation, people are
-#' paired so that spouses' mating phenotypes reach the target correlations,
+#' paired so that spouses' mating phenotypes (what people sort on when
+#' choosing a spouse; see \code{\link{ETFD.PGS-package}}) reach the target
+#' correlations,
 #' couples have children (who receive one allele from each parent at each
 #' causal variant, a family environment shaped by the parents, and a new unique
 #' environment), and the children become the next generation. Afterwards,
@@ -68,6 +77,12 @@
 #'   each replicate its directory, file paths and the SEM-PGS parameter table.
 #'   Pass it to \code{\link{make_pgs}}. If you restart R, recreate it with
 #'   \code{\link{load_sim}}.
+#' @references
+#' Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
+#'
+#' Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
+#'
+#' Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
 #' @seealso \code{\link{preview}}, \code{\link{make_pgs}},
 #'   \code{\link{write_template}}, \code{\link{ETFD.PGS-package}} (output files
 #'   and glossary).
@@ -192,7 +207,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   params <- merge(pe[, c("parameter", "row", "col", "value")], pr[, c("parameter", "row", "col", "value")],
                   by = c("parameter", "row", "col"), suffixes = c("_expected", "_realized"), sort = FALSE)
   inputs <- .input_params(model)
-  params <- rbind(params, inputs)
+  params <- .describe_params(rbind(inputs, params))
 
   # write -------------------------------------------------------------------
   fmt <- spec$output$format
@@ -320,11 +335,11 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
     data.frame(parameter = nm, row = rep(rn, ncol(M)), col = rep(cn, each = nrow(M)),
                value_expected = as.vector(M), value_realized = NA_real_)
   }
-  rbind(mk(.diagm(model$delta), "delta (input)"), mk(.diagm(model$a), "a (input)"),
-        mk(model$Rg / 2, "k = j (input, base haplotypic variance)"),
-        mk(model$fp, "f_paternal (input)", tr, colnames(model$fp)),
-        mk(model$fm, "f_maternal (input)", tr, colnames(model$fm)),
-        mk(model$R, "r_mate target (input)", rownames(model$R), colnames(model$R)))
+  rbind(mk(.diagm(model$delta), "delta"), mk(.diagm(model$a), "a"),
+        mk(model$Rg / 2, "k"), mk(model$Rg / 2, "j"),
+        mk(model$fp, "f_paternal", tr, colnames(model$fp)),
+        mk(model$fm, "f_maternal", tr, colnames(model$fm)),
+        mk(model$R, "r_mate_target", rownames(model$R), colnames(model$R)))
 }
 
 .effects_table <- function(eff, model) {
