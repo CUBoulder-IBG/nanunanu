@@ -65,6 +65,9 @@ test_that("the output directory is protected unless overwrite is set", {
   f <- write_spec(c("traits: [a]", "variance: {A_observed: [0.2]}", "population: {size: 500, generations: 2}",
                     "n_families: 50", "gwas: {n_heldout: 100}", sprintf("output: {directory: '%s'}", dir)))
   expect_error(simulate(f, quiet = TRUE), "already exists and is not empty")
+  expect_error(simulate(f, quiet = TRUE, overwirte = TRUE), "Unknown argument")
+  sim <- simulate(f, quiet = TRUE, overwrite = TRUE)
+  expect_true(file.exists(file.path(dir, "data.csv")))
 })
 
 test_that("stratification: unadjusted GWAS errors track allele-frequency differences", {

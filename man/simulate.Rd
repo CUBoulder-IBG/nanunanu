@@ -6,9 +6,27 @@
 \alias{simulate.etfd_spec}
 \title{Run a simulation}
 \usage{
-\method{simulate}{character}(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE, ...)
+\method{simulate}{character}(
+  object,
+  nsim = NULL,
+  seed = NULL,
+  override = NULL,
+  quiet = FALSE,
+  directory = NULL,
+  overwrite = NULL,
+  ...
+)
 
-\method{simulate}{etfd_spec}(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE, ...)
+\method{simulate}{etfd_spec}(
+  object,
+  nsim = NULL,
+  seed = NULL,
+  override = NULL,
+  quiet = FALSE,
+  directory = NULL,
+  overwrite = NULL,
+  ...
+)
 }
 \arguments{
 \item{object}{The path of a YAML settings file, or a specification already
@@ -25,7 +43,15 @@ like the file, for example \code{list(mating = list(r = 0.3), n_families
 
 \item{quiet}{\code{TRUE} to suppress progress messages.}
 
-\item{...}{Not used.}
+\item{directory}{Optional output directory; overrides \code{output:
+directory} in the file.}
+
+\item{overwrite}{Optional \code{TRUE}/\code{FALSE}; overrides \code{output:
+overwrite} in the file. \code{TRUE} lets a run replace the contents of an
+existing, non-empty output directory.}
+
+\item{...}{Not used. Any other argument is an error, so that a misspelled
+argument is not silently ignored.}
 }
 \value{
 Invisibly, an object of class \code{etfd_sim}: the output
@@ -92,7 +118,8 @@ Linux, replicates run in parallel when \code{replicates: cores} is greater
 than 1.
 
 \strong{Safety.} If the output directory already exists and is not empty,
-nothing is run unless the file says \code{output: overwrite: true}.
+nothing is run unless you allow it, with \code{overwrite = TRUE} or
+\code{output: overwrite: true} in the file.
 }
 \examples{
 \dontrun{

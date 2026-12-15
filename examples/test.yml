@@ -97,7 +97,7 @@ output:
   directory: etfd_pgs_output
   format: csv                   # csv | rds
   save_haplotypes: true         # needed by make_pgs()
-  overwrite: false
+  overwrite: true
 
 replicates:
   number: 1

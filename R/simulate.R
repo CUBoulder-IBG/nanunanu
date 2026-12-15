@@ -60,7 +60,8 @@
 #' than 1.
 #'
 #' \strong{Safety.} If the output directory already exists and is not empty,
-#' nothing is run unless the file says \code{output: overwrite: true}.
+#' nothing is run unless you allow it, with \code{overwrite = TRUE} or
+#' \code{output: overwrite: true} in the file.
 #'
 #' @param object The path of a YAML settings file, or a specification already
 #'   checked by \code{\link{read_spec}}.
@@ -71,7 +72,13 @@
 #'   like the file, for example \code{list(mating = list(r = 0.3), n_families
 #'   = 2000)}. Useful for running the same file with several values.
 #' @param quiet \code{TRUE} to suppress progress messages.
-#' @param ... Not used.
+#' @param directory Optional output directory; overrides \code{output:
+#'   directory} in the file.
+#' @param overwrite Optional \code{TRUE}/\code{FALSE}; overrides \code{output:
+#'   overwrite} in the file. \code{TRUE} lets a run replace the contents of an
+#'   existing, non-empty output directory.
+#' @param ... Not used. Any other argument is an error, so that a misspelled
+#'   argument is not silently ignored.
 #' @return Invisibly, an object of class \code{etfd_sim}: the output
 #'   directory, the seed used, the checked specification, run times, and for
 #'   each replicate its directory, file paths and the SEM-PGS parameter table.
@@ -99,20 +106,38 @@
 #' }
 #' @name simulate
 #' @export
-simulate.character <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE, ...) {
-  .simulate_impl(object, nsim, seed, override, quiet)
+simulate.character <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE,
+                              directory = NULL, overwrite = NULL, ...) {
+  .check_dots(...)
+  .simulate_impl(object, nsim, seed, override, quiet, directory, overwrite)
 }
 
 #' @rdname simulate
 #' @export
-simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE, ...) {
-  .simulate_impl(object, nsim, seed, override, quiet)
+simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE,
+                              directory = NULL, overwrite = NULL, ...) {
+  .check_dots(...)
+  .simulate_impl(object, nsim, seed, override, quiet, directory, overwrite)
 }
 
-.simulate_impl <- function(object, nsim, seed, override, quiet) {
+# simulate() is a generic with '...', so a misspelled or unknown argument would
+# otherwise be ignored without a word.
+.check_dots <- function(...) {
+  d <- list(...)
+  if (length(d)) {
+    nm <- names(d); nm[is.na(nm) | nm == ""] <- "(unnamed)"
+    stop("Unknown argument(s) to simulate(): ", paste(nm, collapse = ", "),
+         ". Its arguments are object, nsim, seed, override, quiet, directory and overwrite; ",
+         "other settings go in the YAML file or in 'override'.", call. = FALSE)
+  }
+}
+
+.simulate_impl <- function(object, nsim, seed, override, quiet, directory = NULL, overwrite = NULL) {
   ov <- override %||% list()
   if (!is.null(nsim)) ov$replicates$number <- as.integer(nsim)
   if (!is.null(seed)) ov$seed <- seed
+  if (!is.null(directory)) ov$output$directory <- directory
+  if (!is.null(overwrite)) ov$output$overwrite <- isTRUE(overwrite)
   if (length(ov) == 0) ov <- NULL
   spec <- read_spec(object, ov)
   model <- attr(spec, "model")
@@ -120,7 +145,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
 
   outdir <- spec$output$directory
   if (dir.exists(outdir) && length(list.files(outdir)) > 0 && !spec$output$overwrite)
-    stop(sprintf("Output directory '%s' already exists and is not empty; nothing was run. Choose another 'output: directory' or set 'output: overwrite: true'.", outdir), call. = FALSE)
+    stop(sprintf("Output directory '%s' already exists and is not empty; nothing was run. Choose another directory, or allow overwriting: simulate(..., overwrite = TRUE) or 'output: overwrite: true' in the file.", outdir), call. = FALSE)
   dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
 
   seed_used <- if (identical(spec$seed, "random")) sample.int(.Machine$integer.max, 1) else spec$seed
