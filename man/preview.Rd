@@ -30,9 +30,10 @@ The report has six parts:
 \enumerate{
   \item \strong{Problems.} Every error (with the line number in the file)
     and every warning. If there are errors nothing else is computed.
-  \item \strong{Settings left at their defaults.} Settings that are not in
-    your file and therefore take their default values, so that nothing
-    happens silently.
+  \item \strong{Settings.} First every setting whose value differs from
+    its default (with the default for comparison), then the main settings
+    that are at their default values, whether or not they are written in
+    the file, so that nothing happens silently.
   \item \strong{Generation-0 variance decomposition.} How each trait's
     variance (1 in generation 0) divides into the additive genetic variance
     captured by the PGS (\code{A_pgs}) and the rest (\code{A_latent}),

@@ -1,9 +1,12 @@
 # =============================================================================
 # ETFD.PGS settings file
 # =============================================================================
-# This file describes one simulation. Every setting is shown at its default
-# value. You only need to keep the lines you change: anything you delete takes
-# its default. The one required setting is 'traits'.
+# This file describes one simulation. Settings are shown at their default
+# values, except traits, the variances, mating: r and vt: f, which show example
+# values (their defaults are 0: no genetic variance, random mating and no
+# vertical transmission). Anything you delete takes its default; preview()
+# lists which settings differ from their defaults. The one required setting is
+# 'traits'.
 #
 #   preview("this_file.yml")          checks the file and shows what it implies
 #   sim <- simulate("this_file.yml")  runs it
@@ -111,8 +114,8 @@ population:
     # mean: 2                   # children per couple (alternative to growth: growth = mean / 2)
 
 genetics:
-  n_cv_pgs: 100                 # causal variants carrying A_pgs, 1 to 1000
-  n_cv_latent: 100              # causal variants carrying A_latent, 0 to 1000
+  n_cv_pgs: 500                 # causal variants carrying A_pgs, 1 to 1000
+  n_cv_latent: 500              # causal variants carrying A_latent, 0 to 1000
   maf_min: 0.1                  # minor allele frequencies are uniform between these
   maf_max: 0.5
 

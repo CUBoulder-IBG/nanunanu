@@ -41,8 +41,8 @@
         distribution = .leaf("choice", "poisson", choices = c("poisson", "fixed")),
         mean = .leaf("num", NULL, min = 0.1, max = 20))),
     genetics = list(
-      n_cv_pgs = .leaf("int", 100L, min = 1, max = 1000),
-      n_cv_latent = .leaf("int", 100L, min = 0, max = 1000),
+      n_cv_pgs = .leaf("int", 500L, min = 1, max = 1000),
+      n_cv_latent = .leaf("int", 500L, min = 0, max = 1000),
       maf_min = .leaf("num", 0.1, min = 0.001, max = 0.5),
       maf_max = .leaf("num", 0.5, min = 0.001, max = 0.5)),
     stratification = list(

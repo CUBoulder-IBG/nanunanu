@@ -60,7 +60,8 @@ generations.
 * Components: A (PGS and latent CVs: A_pgs, A_latent), AA, D, F, S, E, MZ, TW, population
   environment (stratification only), sex main effect. No age main effect.
 * var(Y) = 1 at generation 0 (the base population, before AM or VT effects).
-* CVs: biallelic, MAF ~ U(0.10, 0.50); at most 1,000 PGS and 1,000 latent.
+* CVs: biallelic, MAF ~ U(0.10, 0.50); default 500 PGS and 500 latent CVs
+  (finite-locus shortfall ~0.1%), at most 1,000 of each.
   Same CVs for all traits, effects correlated at rg (same rg for PGS and
   latent), standardized so each CV contributes equally in expectation.
   D: separate dominance draws at the same CVs. AA: random pairs of CVs, number

@@ -12,9 +12,10 @@
 #' \enumerate{
 #'   \item \strong{Problems.} Every error (with the line number in the file)
 #'     and every warning. If there are errors nothing else is computed.
-#'   \item \strong{Settings left at their defaults.} Settings that are not in
-#'     your file and therefore take their default values, so that nothing
-#'     happens silently.
+#'   \item \strong{Settings.} First every setting whose value differs from
+#'     its default (with the default for comparison), then the main settings
+#'     that are at their default values, whether or not they are written in
+#'     the file, so that nothing happens silently.
 #'   \item \strong{Generation-0 variance decomposition.} How each trait's
 #'     variance (1 in generation 0) divides into the additive genetic variance
 #'     captured by the PGS (\code{A_pgs}) and the rest (\code{A_latent}),
@@ -75,7 +76,7 @@ preview <- function(spec, override = NULL, print = TRUE) {
   model <- attr(spec, "model")
   traj <- attr(spec, "trajectory") %||% .expected_trajectory(model)
   out <- structure(list(spec = spec, model = model, traj = traj,
-                        defaults = .defaults_in_effect(spec),
+                        settings = .settings_report(spec),
                         size = .size_estimate(spec, model),
                         time = .time_estimate(spec, model)),
                    class = "etfd_preview")
@@ -83,33 +84,58 @@ preview <- function(spec, override = NULL, print = TRUE) {
   invisible(out)
 }
 
-.defaults_in_effect <- function(spec) {
-  important <- c("population$size", "population$generations", "population$growth",
-                 "population$offspring$distribution", "genetics$n_cv_pgs",
-                 "genetics$n_cv_latent", "genetics$maf_min", "genetics$maf_max",
-                 "mating$phenotype", "mating$r", "vt$parenting", "vt$f",
-                 "correlation$A", "correlation$E", "gwas$n_heldout", "n_families", "seed")
-  given <- attr(spec, "given")
-  notgiven <- setdiff(important, given)
-  if ("vt$f" %in% notgiven && any(c("vt$f_paternal", "vt$f_maternal") %in% given)) notgiven <- setdiff(notgiven, "vt$f")
-  if (length(spec$traits) == 1) notgiven <- setdiff(notgiven, c("correlation$A", "correlation$E"))
-  vapply(notgiven, function(p) {
-    v <- .get_path(unclass(spec), p)
+# Two lists for preview(): settings that differ from their defaults (with the
+# default for comparison), and the main settings that are at their defaults
+# (whether or not they were written in the file).
+.settings_report <- function(spec) {
+  important <- c("n_families", "seed", "population$size", "population$generations", "population$growth",
+                 "population$offspring$distribution", "genetics$n_cv_pgs", "genetics$n_cv_latent",
+                 "genetics$maf_min", "genetics$maf_max", "correlation$A", "correlation$E",
+                 "mating$phenotype", "mating$r", "vt$parenting", "vt$f", "gwas$n_heldout",
+                 "stratification$enabled", "output$directory", "output$format", "output$overwrite")
+  k <- length(spec$traits)
+  skip <- c("title", "description", "traits")
+  if (k == 1) skip <- c(skip, "correlation$A", "correlation$E")
+  fmt <- function(v, p) {
+    if (is.null(v)) return(if (p %in% c("vt$f", "vt$f_paternal", "vt$f_maternal")) "0 (no vertical transmission)" else "(none)")
     if (is.matrix(v) && p %in% c("correlation$A", "correlation$E")) {
       off <- v[upper.tri(v)]
-      v <- if (all(off == 0)) "0 (uncorrelated)" else paste(round(off, 3), collapse = ", ")
-    } else if (is.matrix(v)) v <- if (all(v == 0)) "0 (none)" else paste(round(v, 3), collapse = ", ")
-    if (p == "vt$f" && is.null(v)) v <- "0 (no vertical transmission)"
-    if (p == "mating$r" && identical(v, "0 (none)")) v <- "0 (random mating)"
-    paste0(.path_label(p), " = ", paste(v, collapse = ", "))
-  }, character(1), USE.NAMES = FALSE)
+      return(if (all(off == 0)) "0 (uncorrelated)" else paste(round(off, 3), collapse = ", "))
+    }
+    if (is.matrix(v)) {
+      if (all(v == 0)) return(if (p == "mating$r") "0 (random mating)" else "0 (none)")
+      return(paste0("[", paste(apply(round(v, 3), 1, paste, collapse = ", "), collapse = "; "), "]"))
+    }
+    if (is.list(v)) return(paste(names(v), collapse = ", "))
+    paste(v, collapse = ", ")
+  }
+  same <- function(a, b) {
+    if (is.null(a) || is.null(b)) return(is.null(a) && is.null(b))
+    if (is.matrix(a) && length(b) == 1 && b == 0) return(all(a == 0))
+    if (is.matrix(b) && length(a) == 1 && a == 0) return(all(b == 0))
+    isTRUE(all.equal(unname(a), unname(b), check.attributes = FALSE))
+  }
+  changed <- character(0); defaults <- character(0)
+  for (p in setdiff(.schema_paths(), skip)) {
+    v <- .get_path(unclass(spec), p)
+    d <- .default_value(.schema_get(p), k)
+    if (same(v, d)) {
+      if (p %in% important) defaults <- c(defaults, paste0(.path_label(p), " = ", fmt(v, p)))
+    } else {
+      if (p == "vt$f" && is.null(v)) next   # f_paternal / f_maternal given instead
+      changed <- c(changed, paste0(.path_label(p), " = ", fmt(v, p), "   (default: ", fmt(d, p), ")"))
+    }
+  }
+  list(changed = changed, defaults = defaults)
 }
 
 .size_estimate <- function(spec, model) {
   pl <- model$plan
   nf <- spec$n_families
   persons <- nf * (2 + pl$kids_per_family)
-  ncol <- 9 + model$k * (1 + length(model$types)) + model$m + model$p +
+  # IDs etc., Y and components, mating/parenting phenotypes, the specified PGS
+  # (dPGS, PGS_Tp, PGS_Tm, PGS_NTp, PGS_NTm), population/ancestry
+  ncol <- 9 + model$k * (1 + length(model$types)) + model$m + model$p + 5 * model$k +
     (if (model$strat) 2 else 0)
   csv_mb <- persons * ncol * 11 / 1e6
   Mo <- spec$genetics$n_cv_pgs + spec$genetics$n_cv_latent
@@ -151,8 +177,11 @@ print.etfd_preview <- function(x, ...) {
   cat("\n1. Problems\n")
   if (length(w)) cat(paste0("   WARNING ", w, "\n"), sep = "") else cat("   None found.\n")
 
-  cat("\n2. Settings left at their defaults\n")
-  if (length(x$defaults)) cat(paste0("   ", x$defaults, "\n"), sep = "") else cat("   (none)\n")
+  cat("\n2. Settings\n   Changed from the default:\n")
+  sr <- x$settings
+  if (length(sr$changed)) cat(paste0("     ", sr$changed, "\n"), sep = "") else cat("     (none)\n")
+  cat("   Main settings at their default values:\n")
+  if (length(sr$defaults)) cat(paste0("     ", sr$defaults, "\n"), sep = "") else cat("     (none)\n")
 
   cat("\n3. Generation-0 (base population) variance decomposition; var(Y) = 1 for every trait\n")
   st <- x$traj$st
