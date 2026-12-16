@@ -279,6 +279,10 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
   weights <- match.arg(weights); scale <- match.arg(scale)
   dir <- .rep_dir(sim, replicate)
   hb <- readRDS(file.path(dir, "haplotypes.rds"))
+  if (!isTRUE(hb$packed)) {   # files written by version 0.2.0 or earlier
+    for (h in c("Hp", "Hm", "Lp", "Lm")) if (!is.null(hb$people[[h]])) hb$people[[h]] <- pack_haps_cpp(hb$people[[h]])
+    hb$packed <- TRUE
+  }
   if (is.null(label))
     label <- if (weights == "specified") (if (scale == "base") "specified" else "specified_current") else
       c(population = "pop", direct = "direct")[[weights]]
@@ -286,8 +290,8 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
   if (is.null(hb$model))
     stop("This run was made by an older version of ETFD.PGS that did not save everything make_pgs() ",
          "needs. Re-run simulate().", call. = FALSE)
-  df <- list.files(dir, pattern = "^data\\.(csv|rds)$", full.names = TRUE)
-  d <- if (!length(df)) NULL else if (grepl("rds$", df[1])) readRDS(df[1]) else data.table::fread(df[1])
+  df <- .data_file(dir)
+  d <- if (is.na(df)) NULL else .read_table(df)
   gw <- if (weights == "population") data.table::fread(file.path(dir, "gwas_sumstats.csv")) else NULL
   if (!is.null(seed)) set.seed(seed)
   res <- .build_pgs(hb, d, gw, weights, r2, noise_cor, gwas_adjust, scale, label)
@@ -325,9 +329,10 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
   # target-generation calibration data ------------------------------------------
   pe <- hb$people
   ci <- match(hb$calib_ids, pe$id)
-  Xt <- dosage_cpp(pe$Hp, pe$Hm, ci, seq_len(Mo))
+  Hcp <- pe$Hp[ci, , drop = FALSE]; Hcm <- pe$Hm[ci, , drop = FALSE]   # packed haplotypes (small)
+  cscore <- function(w) { w <- matrix(w, ncol = 1); score_haps_cpp(Hcp, w) + score_haps_cpp(Hcm, w) }
   Yt <- hb$calib_Y
-  r2fun <- function(w, j) { s <- Xt %*% w; if (stats::sd(s) == 0) return(0); stats::cor(s, Yt[, j])^2 }
+  r2fun <- function(w, j) { s <- cscore(w); if (stats::sd(s) == 0) return(0); stats::cor(s, Yt[, j])^2 }
 
   W <- Wb; noise_scale <- rep(0, k); r2max <- vapply(seq_len(k), function(j) r2fun(Wb[, j], j), numeric(1))
   if (weights == "specified") {
@@ -470,8 +475,7 @@ print.etfd_pgs <- function(x, ...) {
 #' @export
 load_sim <- function(dir) {
   if (!dir.exists(dir)) stop("Directory not found: ", dir, call. = FALSE)
-  reps <- if (file.exists(file.path(dir, "haplotypes.rds")) || file.exists(file.path(dir, "data.csv")) ||
-              file.exists(file.path(dir, "data.rds"))) dir else
+  reps <- if (file.exists(file.path(dir, "haplotypes.rds")) || !is.na(.data_file(dir))) dir else
     sort(list.files(dir, pattern = "^rep[0-9]+$", full.names = TRUE))
   structure(list(directory = normalizePath(dir),
                  replicates = lapply(reps, function(r) list(directory = normalizePath(r),

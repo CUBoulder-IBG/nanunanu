@@ -18,11 +18,11 @@ to_wide(data, vars = NULL, caps = list(), replicate = 1, seed = NULL)
 \item{caps}{Named list of the maximum number of slots per kind of relative;
 the names are \code{index}, \code{aunt_uncle}, \code{aunt_uncle_spouse},
 \code{cousin}, \code{spouse_sibling}, \code{index_child},
-\code{biological_sibling}, \code{offspring} (nuclear design). Values you
-do not give keep their defaults: index 4, aunt_uncle 4 per side,
-aunt_uncle_spouse 4 per side, cousin 8 per side, spouse_sibling 3 per
-index person, index_child 3 per index person, biological_sibling 3,
-offspring 4.}
+\code{biological_sibling}. Values you do not give keep their defaults:
+index 4, aunt_uncle 4 per side, aunt_uncle_spouse 4 per side, cousin 8
+per side, spouse_sibling 3 per index person, index_child 3 per index
+person, biological_sibling 3. Changing a cap changes the columns, so use
+the same caps for data you want to stack.}
 
 \item{replicate}{Which replicate to read when \code{data} is a simulation.}
 
@@ -45,11 +45,22 @@ Every kind of relative becomes a set of numbered "slots", for example
 \code{<slot>_<variable>}, e.g. \code{index1_Y_edu}. Families with fewer
 relatives of a kind than there are slots have missing values (\code{NA}) in
 the unused slots.
+
+The columns are the same, with the same names and order, for every design
+and every choice of \code{design_relatives}: slots for relatives that a
+design does not sample (grandparents in a \code{core} run, birth parents
+outside the adoption design, ...) are present and entirely \code{NA}. So
+wide data from different designs can be stacked or compared directly
+(drop all-\code{NA} columns if you prefer). Two family-level columns come
+first: \code{zygosity} of the twin pair (\code{"MZ"}, \code{"DZ"}, or
+\code{NA} when the family has no twins) and \code{index1_adopted} (1 when
+\code{index1} is an adoptee).
 }
 \details{
 \strong{Order of the index slots.} In the ETFD design the two twins always
 occupy \code{index1} and \code{index2}; other siblings follow in random
-order. In the adoption design the adoptee is \code{index1}.
+order. In the adoption design the adoptee is \code{index1}. In the
+nuclear design the children are the index slots.
 
 \strong{Relatives tied to an index person.} An index person's spouse, the
 spouse's parents and siblings, and the index person's children are placed

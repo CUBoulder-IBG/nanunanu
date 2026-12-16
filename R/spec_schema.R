@@ -13,6 +13,7 @@
     description = .leaf("string", ""),
     traits = .leaf("traitnames", NULL, required = TRUE),
     design = .leaf("choice", "nuclear", choices = c("nuclear", "etfd", "efd", "adoption")),
+    design_relatives = .leaf("choice", "core", choices = c("core", "extended")),
     n_families = .leaf("int", NULL, min = 1),   # default: 5000 (nuclear) or 1000 (extended designs)
     seed = .leaf("seed", "random"),
     variance = list(
@@ -49,7 +50,8 @@
       n_cv_pgs = .leaf("int", 500L, min = 1, max = 1000),
       n_cv_latent = .leaf("int", 500L, min = 0, max = 1000),
       maf_min = .leaf("num", 0.1, min = 0.001, max = 0.5),
-      maf_max = .leaf("num", 0.5, min = 0.001, max = 0.5)),
+      maf_max = .leaf("num", 0.5, min = 0.001, max = 0.5),
+      crossover_interference = .leaf("bool", TRUE)),
     stratification = list(
       enabled = .leaf("bool", FALSE),
       proportion_pop1 = .leaf("num", 0.5, min = 0.01, max = 0.99),
@@ -57,8 +59,9 @@
       env_difference = .leaf("pertrait", 0, min = -10, max = 10),
       cross_mating = .leaf("num", 0, min = 0, max = 1)),
     ages = list(
-      index_mean = .leaf("num", NULL, min = 0, max = 100),  # default: 16 (nuclear) or 40
-      index_sd = .leaf("num", NULL, min = 0, max = 30),     # default: 3 (nuclear) or 10
+      index_generation = list(
+        mean = .leaf("num", NULL, min = 0, max = 100),  # default: 16 (nuclear) or 44
+        sd = .leaf("num", NULL, min = 0, max = 30)),    # default: 3 (nuclear) or 5
       mother_mean = .leaf("num", 28, min = 14, max = 50),
       father_mean = .leaf("num", 30, min = 14, max = 70),
       sd = .leaf("num", 5, min = 0, max = 15)),
@@ -66,9 +69,11 @@
       n_heldout = .leaf("int", 20000L, min = 100)),
     output = list(
       directory = .leaf("string", "etfd_pgs_output"),
-      format = .leaf("choice", "csv", choices = c("csv", "rds")),
+      format = .leaf("choice", "csv", choices = c("csv", "csv.gz", "rds")),
       save_haplotypes = .leaf("bool", TRUE),
       pihat = .leaf("bool", TRUE),
+      generations_back = .leaf("int", 0L, min = 0, max = 500),
+      base_population = .leaf("bool", FALSE),
       overwrite = .leaf("bool", FALSE)),
     replicates = list(
       number = .leaf("int", 1L, min = 1),
@@ -80,8 +85,8 @@
 .design_defaults <- function(design) {
   ext <- design != "nuclear"
   list(n_families = if (ext) 1000L else 5000L,
-       "ages$index_mean" = if (ext) 40 else 16,
-       "ages$index_sd" = if (ext) 10 else 3)
+       "ages$index_generation$mean" = if (ext) 44 else 16,
+       "ages$index_generation$sd" = if (ext) 5 else 3)
 }
 
 # All leaf paths of the schema, e.g. "mating$r".

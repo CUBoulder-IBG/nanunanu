@@ -134,23 +134,29 @@ preview <- function(spec, override = NULL, print = TRUE) {
   pl <- model$plan
   nf <- spec$n_families
   ext <- spec$design %in% .ext_designs
-  # people per family in extended designs, measured on test runs with the
-  # default offspring distribution (about 3 grandparents' worth of
-  # descendants on each side, spouses, index children)
-  per_family <- c(etfd = 46.5, efd = 43, adoption = 47)
+  # people and pairs of genetic relatives (pihat.csv) per family in the
+  # extended designs, measured on test runs with the default offspring
+  # distribution
+  rel <- if (identical(spec$design_relatives, "extended")) "extended" else "core"
+  per_family <- list(core = c(etfd = 15, efd = 13.4, adoption = 16.8),
+                     extended = c(etfd = 46.5, efd = 43, adoption = 47))[[rel]]
+  pairs_per_family <- list(core = c(etfd = 79, efd = 62, adoption = 58),
+                           extended = c(etfd = 380, efd = 350, adoption = 350))[[rel]]
   persons <- if (ext) nf * per_family[[spec$design]] else nf * (2 + pl$kids_per_family)
   # IDs etc., Y and components, mating/parenting phenotypes, the specified PGS
   # (dPGS, PGS_Tp, PGS_Tm, PGS_NTp, PGS_NTm), population/ancestry
   ncol <- 9 + model$k * (1 + length(model$types)) + model$m + model$p + 5 * model$k +
     (if (model$strat) 2 else 0) + (if (ext) c(etfd = 3, efd = 1, adoption = 4)[[spec$design]] else 0)
   csv_mb <- persons * ncol * 11 / 1e6
-  # pihat: about 350 pairs of genetic relatives per extended family, 95 bytes each
-  pihat_mb <- if (ext && isTRUE(spec$output$pihat)) nf * 350 * 95 / 1e6 else 0
+  # pihat: about 93 bytes per pair
+  pairs <- if (ext && isTRUE(spec$output$pihat)) nf * pairs_per_family[[spec$design]] else 0
+  pihat_mb <- pairs * 93 / 1e6
   Mo <- spec$genetics$n_cv_pgs + spec$genetics$n_cv_latent
-  # haplotypes saved (observed and latent CVs): sample + parents of the sampled parents
-  hap_mb <- (persons + (if (ext) 0 else 2 * nf)) * 2 * Mo / 1e6 * (if (ext) 0.22 else 0.35)
+  # haplotypes saved (bit-packed, observed and latent CVs): the sample and the
+  # parents of sampled parents
+  hap_mb <- (persons * (if (ext) 1.75 else 1) + (if (ext) 0 else 2 * nf)) * 2 * ceiling(Mo / 8) / 1e6
   list(families = nf, persons = round(persons), columns = ncol, csv_mb = csv_mb, pihat_mb = pihat_mb,
-       design = spec$design,
+       pihat_pairs = pairs, design = spec$design, relatives = rel,
        hap_mb = hap_mb, heldout = spec$gwas$n_heldout, sizes = pl$sizes,
        expanded = pl$expanded, need_N = pl$need_N)
 }
@@ -162,14 +168,34 @@ preview <- function(spec, override = NULL, print = TRUE) {
   per_person_gen <- 4.4e-8 * M + 1.2e-6 * (1 + (model$m - 1) * 0.6) * any(model$R != 0) + 6e-7
   tot_person_gens <- sum(pl$sizes)
   secs <- tot_person_gens * per_person_gen + 1 + 4e-9 * spec$gwas$n_heldout * spec$genetics$n_cv_pgs * model$k
-  # extended designs: building pedigrees, meioses with crossovers, IBD and the
-  # relatives' expectations take about 0.05 s per family (0.03 without pihat)
-  if (spec$design %in% .ext_designs)
-    secs <- secs + 2 + spec$n_families * (if (isTRUE(spec$output$pihat)) 0.055 else 0.03)
-  peak_n <- max(pl$sizes)
-  mem_mb <- (3 * peak_n * (2 * M + 8 * (model$C + model$k + model$m + model$p + 12))) / 1e6 * 1.6
-  list(seconds_per_rep = secs, total_seconds = secs * spec$replicates$number / max(1, min(spec$replicates$cores, spec$replicates$number)),
-       mem_mb = mem_mb)
+  # extended designs: building pedigrees, meioses with crossovers, IBD and
+  # the relatives' tables, per family (measured with 2 threads; faster with
+  # more cores)
+  ext <- spec$design %in% .ext_designs
+  rel_ext <- identical(spec$design_relatives, "extended")
+  if (ext) secs <- secs + 2 + spec$n_families * (if (rel_ext) 0.012 else 0.003) *
+      (if (isTRUE(spec$output$pihat)) 1 else 0.6) * sqrt(2 / max(1, .threads()))
+  # peak memory: about 2.8 KB per person in the largest generation (three
+  # generations are held at once) and 3.5 KB per sampled person
+  persons <- .size_estimate(spec, model)$persons
+  mem_mb <- 250 + max(pl$sizes) * (2.0 + 0.8 * M / 1000) * 1e-3 + persons * 3.5e-3
+  par_reps <- max(1, min(spec$replicates$cores, spec$replicates$number))
+  list(seconds_per_rep = secs, total_seconds = secs * spec$replicates$number / par_reps,
+       mem_mb = mem_mb, mem_total_mb = mem_mb * par_reps, ram_mb = .ram_mb())
+}
+
+.fmt_mb <- function(mb) if (mb < 1000) sprintf("%.0f MB", mb) else sprintf("%.1f GB", mb / 1000)
+
+# Total memory of this computer in MB (NA when unknown).
+.ram_mb <- function() {
+  tryCatch({
+    if (file.exists("/proc/meminfo")) {
+      x <- grep("^MemTotal", readLines("/proc/meminfo"), value = TRUE)
+      as.numeric(gsub("[^0-9]", "", x)) / 1000
+    } else if (Sys.info()[["sysname"]] == "Darwin") {
+      as.numeric(system("sysctl -n hw.memsize", intern = TRUE)) / 1e6
+    } else NA_real_
+  }, error = function(e) NA_real_, warning = function(w) NA_real_)
 }
 
 .fmt_time <- function(s) {
@@ -184,7 +210,7 @@ print.etfd_preview <- function(x, ...) {
   ttl <- if (nzchar(spec$title)) spec$title else "(untitled simulation)"
   cat("== ETFD.PGS preview: ", ttl, " ==\n", sep = "")
   cat("Spec file: ", attr(spec, "file"), "   Traits: ", paste(tr, collapse = ", "),
-      "   Design: ", spec$design, "\n", sep = "")
+      "   Design: ", spec$design, if (spec$design != "nuclear") paste0(" (", spec$design_relatives, " relatives)"), "\n", sep = "")
 
   w <- attr(spec, "warnings")
   cat("\n1. Problems\n")
@@ -257,9 +283,15 @@ print.etfd_preview <- function(x, ...) {
                 adoption = "adoption families")[[s$design]]
   cat(sprintf("   Sampled %s: %s (expected people: about %s; %d columns; about %.1f MB as CSV)\n",
               fam_word, format(s$families, big.mark = ","), format(round(s$persons, -2), big.mark = ","), s$columns, s$csv_mb))
+  ag <- spec$ages; gap <- (ag$mother_mean + ag$father_mean) / 2; m <- ag$index_generation$mean
+  ext <- s$design != "nuclear"
+  ages <- c(if (ext && identical(spec$design_relatives, "extended")) sprintf("grandparents %.0f", m + 2 * gap),
+            sprintf("parents %.0f", m + gap), sprintf("%s %.0f", if (ext) "index generation" else "children", m),
+            if (ext) sprintf("index children %.0f", m - gap))
+  cat(sprintf("   Approximate mean ages at measurement: %s\n", paste(ages, collapse = ", ")))
   if (s$pihat_mb > 0)
     cat(sprintf("   pihat.csv (IBD between genetic relatives): about %s pairs, %.0f MB\n",
-                format(round(s$families * 350, -3), big.mark = ","), s$pihat_mb))
+                format(round(s$pihat_pairs, -3), big.mark = ","), s$pihat_mb))
   cat(sprintf("   Held-out GWAS sample: %s unrelated people from the target generation\n",
               format(s$heldout, big.mark = ",")))
   cat(sprintf("   Population size by generation: %s\n",
@@ -271,8 +303,12 @@ print.etfd_preview <- function(x, ...) {
 
   cat("\n6. Run time and memory (rough)\n")
   tm <- x$time
-  cat(sprintf("   About %s per replicate; %s for %d replicate%s; peak memory about %.0f MB\n",
+  cat(sprintf("   About %s per replicate; %s for %d replicate%s; peak memory about %s%s\n",
               .fmt_time(tm$seconds_per_rep), .fmt_time(tm$total_seconds), spec$replicates$number,
-              if (spec$replicates$number == 1) "" else "s", tm$mem_mb))
+              if (spec$replicates$number == 1) "" else "s", .fmt_mb(tm$mem_mb),
+              if (tm$mem_total_mb > tm$mem_mb) sprintf(" per replicate, %s for the replicates running at once", .fmt_mb(tm$mem_total_mb)) else ""))
+  if (!is.na(tm$ram_mb) && tm$mem_total_mb > 0.8 * tm$ram_mb)
+    cat(sprintf("   WARNING: this is more than 80%% of this computer's memory (%s). Reduce n_families,\n   the number of CVs (genetics: n_cv_pgs, n_cv_latent), or replicates: cores; see\n   ?ETFD.PGS, section 'Computational efficiency'.\n",
+                .fmt_mb(tm$ram_mb)))
   invisible(x)
 }

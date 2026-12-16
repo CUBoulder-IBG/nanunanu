@@ -2,39 +2,80 @@
 #include <Rcpp.h>
 #include <vector>
 #include <cmath>
+#include <cstdint>
 using namespace Rcpp;
 
-// Draw haplotypes (0/1 alleles) for n people at M loci.
+// Haplotypes are stored bit-packed: an n x ceiling(M / 8) raw matrix in which
+// bit b (0 = least significant) of column w holds the allele (0/1) at locus
+// 8 w + b. Rows (people) can be subset and bound in R as usual; alleles are
+// read and written only by the routines below.
+static inline int nbytes(int M) { return (M + 7) / 8; }
+static inline int get_bit(const Rbyte* h, size_t n, int i, int j) {
+  return (h[i + (size_t)(j >> 3) * n] >> (j & 7)) & 1;
+}
+
+// Pack an unpacked n x M matrix of 0/1 alleles (used for old files and tests).
+// [[Rcpp::export]]
+RawMatrix pack_haps_cpp(RawMatrix H) {
+  int n = H.nrow(), M = H.ncol();
+  RawMatrix out(n, nbytes(M));
+  const Rbyte* h = RAW(H);
+  Rbyte* o = RAW(out);
+  for (int j = 0; j < M; ++j) {
+    Rbyte bit = (Rbyte)(1u << (j & 7));
+    Rbyte* oc = o + (size_t)(j >> 3) * n;
+    const Rbyte* hc = h + (size_t)j * n;
+    for (int i = 0; i < n; ++i) if (hc[i]) oc[i] |= bit;
+  }
+  return out;
+}
+
+// Unpack to an n x M matrix of 0/1 alleles.
+// [[Rcpp::export]]
+RawMatrix unpack_haps_cpp(RawMatrix H, int M) {
+  int n = H.nrow();
+  if (H.ncol() != nbytes(M)) stop("unpack_haps_cpp: dimension mismatch");
+  RawMatrix out(n, M);
+  const Rbyte* h = RAW(H);
+  Rbyte* o = RAW(out);
+  for (int j = 0; j < M; ++j) for (int i = 0; i < n; ++i) o[i + (size_t)j * n] = (Rbyte)get_bit(h, n, i, j);
+  return out;
+}
+
+// Draw haplotypes for n people at M loci.
 // freq: M x npop matrix of allele frequencies; pop: 1-based population of each person.
 // [[Rcpp::export]]
 RawMatrix draw_haps_cpp(int n, NumericMatrix freq, IntegerVector pop) {
   int M = freq.nrow();
-  RawMatrix out(n, M);
+  RawMatrix out(n, nbytes(M));
   Rbyte* o = RAW(out);
   for (int j = 0; j < M; ++j) {
+    Rbyte bit = (Rbyte)(1u << (j & 7));
+    Rbyte* oc = o + (size_t)(j >> 3) * n;
     for (int i = 0; i < n; ++i) {
       double p = freq(j, pop[i] - 1);
-      o[i + (size_t)j * n] = (unif_rand() < p) ? 1 : 0;
+      if (unif_rand() < p) oc[i] |= bit;
     }
   }
   return out;
 }
 
-// Haplotype score: H (n x M raw 0/1) times W (M x k).
+// Haplotype score: alleles (n x M, packed) times W (M x k).
 // [[Rcpp::export]]
 NumericMatrix score_haps_cpp(RawMatrix H, NumericMatrix W) {
-  int n = H.nrow(), M = H.ncol(), k = W.ncol();
-  if (W.nrow() != M) stop("score_haps_cpp: dimension mismatch");
+  int n = H.nrow(), M = W.nrow(), k = W.ncol();
+  if (H.ncol() != nbytes(M)) stop("score_haps_cpp: dimension mismatch");
   NumericMatrix out(n, k);
   const Rbyte* h = RAW(H);
   double* o = REAL(out);
   for (int j = 0; j < M; ++j) {
-    const Rbyte* col = h + (size_t)j * n;
+    const Rbyte* col = h + (size_t)(j >> 3) * n;
+    int sh = j & 7;
     for (int t = 0; t < k; ++t) {
       double w = W(j, t);
       if (w == 0.0) continue;
       double* ot = o + (size_t)t * n;
-      for (int i = 0; i < n; ++i) if (col[i]) ot[i] += w;
+      for (int i = 0; i < n; ++i) if ((col[i] >> sh) & 1) ot[i] += w;
     }
   }
   return out;
@@ -42,25 +83,31 @@ NumericMatrix score_haps_cpp(RawMatrix H, NumericMatrix W) {
 
 // Free-recombination meiosis: each child receives, independently at each
 // locus, the allele on parental haplotype 1 or 2 with probability 1/2.
-// parent: 1-based row of the transmitting parent in H1/H2.
+// parent: 1-based row of the transmitting parent in H1/H2. Works on whole
+// bytes: a random 8-bit mask picks haplotype 1 or 2 at each of 8 loci.
 // [[Rcpp::export]]
 RawMatrix meiosis_free_cpp(RawMatrix H1, RawMatrix H2, IntegerVector parent) {
-  int nc = parent.size(), M = H1.ncol(), np = H1.nrow();
-  RawMatrix out(nc, M);
+  int nc = parent.size(), B = H1.ncol(), np = H1.nrow();
+  RawMatrix out(nc, B);
   Rbyte* o = RAW(out);
   const Rbyte* a = RAW(H1);
   const Rbyte* b = RAW(H2);
-  for (int j = 0; j < M; ++j) {
-    size_t off = (size_t)j * np;
-    for (int i = 0; i < nc; ++i) {
-      int p = parent[i] - 1;
-      o[i + (size_t)j * nc] = (unif_rand() < 0.5) ? a[p + off] : b[p + off];
+  for (int w = 0; w < B; ++w) {
+    size_t off = (size_t)w * np;
+    Rbyte* oc = o + (size_t)w * nc;
+    for (int i = 0; i < nc; i += 4) {
+      uint32_t r = (uint32_t)(unif_rand() * 4294967296.0);
+      for (int q = 0; q < 4 && i + q < nc; ++q) {
+        Rbyte mask = (Rbyte)(r >> (8 * q));
+        int p = parent[i + q] - 1;
+        oc[i + q] = (Rbyte)((a[p + off] & mask) | (b[p + off] & (Rbyte)~mask));
+      }
     }
   }
   return out;
 }
 
-// Dosage (0/1/2) as a numeric matrix for selected rows and columns.
+// Dosage (0/1/2) as a numeric matrix for selected rows and loci (1-based).
 // [[Rcpp::export]]
 NumericMatrix dosage_cpp(RawMatrix H1, RawMatrix H2, IntegerVector rows, IntegerVector cols) {
   int n = rows.size(), m = cols.size(), np = H1.nrow();
@@ -68,10 +115,10 @@ NumericMatrix dosage_cpp(RawMatrix H1, RawMatrix H2, IntegerVector rows, Integer
   const Rbyte* a = RAW(H1);
   const Rbyte* b = RAW(H2);
   for (int j = 0; j < m; ++j) {
-    size_t off = (size_t)(cols[j] - 1) * np;
+    int l = cols[j] - 1;
     for (int i = 0; i < n; ++i) {
       int r = rows[i] - 1;
-      out(i, j) = (double)a[r + off] + (double)b[r + off];
+      out(i, j) = (double)(get_bit(a, np, r, l) + get_bit(b, np, r, l));
     }
   }
   return out;

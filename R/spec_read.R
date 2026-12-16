@@ -246,7 +246,8 @@ read_spec <- function(file, override = NULL) {
 # Unknown keys
 
 # Settings renamed in earlier versions, so old files get a clear message.
-.renamed_keys <- c(A_observed = "A_pgs", n_cv_observed = "n_cv_pgs")
+.renamed_keys <- c(A_observed = "A_pgs", n_cv_observed = "n_cv_pgs",
+                   index_mean = "index_generation: mean", index_sd = "index_generation: sd")
 
 .check_keys <- function(x, schema, prefix, log) {
   for (nm in names(x)) {

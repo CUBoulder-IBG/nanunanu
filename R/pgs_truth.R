@@ -99,7 +99,7 @@
   # trios: offspring (nuclear design) or non-adopted index children, with both
   # parents in the data
   adopted <- if (is.null(d$adopted)) rep(0, nrow(d)) else d$adopted
-  kid <- d$role %in% c("offspring", "index") & adopted == 0
+  kid <- d$role == "index" & adopted == 0
   kids <- d[kid, ]
   ti <- match(kids$ID, pe$id)
   pf <- match(kids$Father_ID, pe$id); pm <- match(kids$Mother_ID, pe$id)

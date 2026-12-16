@@ -89,7 +89,7 @@
 
 # Template extended family (generations G-2 .. G+1) and the expected
 # covariance of the traits for each kind of relative pair.
-.expected_relatives <- function(model, traj = NULL, design = "etfd") {
+.expected_relatives <- function(model, traj = NULL, adoption = TRUE) {
   if (is.null(traj)) traj <- .expected_trajectory(model, generations = model$G + 1)
   G <- model$G
   b <- .ped_builder(model, traj)
@@ -160,7 +160,7 @@
     c("children of MZ twins", k1, kmz), c("children of DZ twins", kdz, kdz2),
     c("sibling-niece/nephew", sib, k1), c("MZ co-twin-spouse of MZ twin", mz2, sw),
     c("MZ twin's spouse-niece/nephew", sw, kmz))
-  if (design == "adoption") {
+  if (adoption) {
     # a child born to an unrelated couple, adopted at birth by the parents:
     # F from the adoptive parents, S shared with the adoptive siblings
     bf <- F_("birth father", G - 1, 1); bm <- F_("birth mother", G - 1, 0); b$marry(bf, bm, G - 1)
@@ -193,18 +193,23 @@
   d <- as.data.frame(d)
   tr <- sub("^Y_", "", grep("^Y_", names(d), value = TRUE))
   Y <- as.matrix(d[, paste0("Y_", tr), drop = FALSE])
-  row <- function(f, id) { r <- match(paste(f, id), paste(d$Famid, d$ID)); r }
+  key <- paste(d$Famid, d$ID)
+  row <- function(f, id) match(paste(f, id), key)
   P <- list()
   addp <- function(lab, a, b) { ok <- !is.na(a) & !is.na(b); if (any(ok)) P[[length(P) + 1]] <<- list(lab, a[ok], b[ok]) }
   adp <- if (is.null(d$adopted)) rep(0, nrow(d)) else d$adopted
   idx <- which(d$role == "index" & adp == 0)      # genetic members of the index sibship
   f <- d$Famid
+  # members of each family's index sibship, looked up by family (fast for
+  # large samples)
+  idx_by_f <- split(idx, f[idx])
+  fam_idx <- function(rows) { r <- idx_by_f[as.character(f[rows])]; r[vapply(r, is.null, logical(1))] <- list(integer(0)); r }
   # adoption design
   ad <- which(d$role == "index" & adp == 1)
   if (length(ad)) {
     addp("adoptive father-adoptee", row(f[ad], d$Rearing_Father_ID[ad]), ad)
     addp("adoptive mother-adoptee", row(f[ad], d$Rearing_Mother_ID[ad]), ad)
-    ai <- lapply(ad, function(i) idx[f[idx] == f[i]])
+    ai <- fam_idx(ad)
     addp("adoptive siblings", unlist(ai), rep(ad, lengths(ai)))
     addp("birth father-adoptee", row(f[ad], d$Father_ID[ad]), ad)
     addp("birth mother-adoptee", row(f[ad], d$Mother_ID[ad]), ad)
@@ -221,7 +226,8 @@
   nontw <- idx[if (!is.null(d$Cotwin_ID)) d$Cotwin_ID[idx] == 0 else TRUE]
   # one ordinary sibling with one other index person of the family
   s1 <- nontw[!duplicated(f[nontw])]
-  other <- vapply(s1, function(i) { o <- setdiff(idx[f[idx] == f[i]], i); if (length(o)) o[1] else NA_integer_ }, integer(1))
+  fi <- fam_idx(s1)
+  other <- vapply(seq_along(s1), function(j) { o <- fi[[j]][fi[[j]] != s1[j]]; if (length(o)) o[1] else NA_integer_ }, integer(1))
   addp("siblings", s1, other)
   fa <- row(f[idx], d$Father_ID[idx]); mo <- row(f[idx], d$Mother_ID[idx])
   addp("father-child", fa, idx); addp("mother-child", mo, idx)
@@ -230,12 +236,12 @@
   for (sd in c("paternal", "maternal")) {
     for (sx in c("grandfather", "grandmother")) {
       g <- which(d$role == sx & d$side == sd)
-      gi <- lapply(g, function(i) idx[f[idx] == f[i]])
+      gi <- fam_idx(g)
       addp(paste(sd, sx, "-grandchild") |> sub(pattern = " -", replacement = "-"), rep(g, lengths(gi)), unlist(gi))
     }
     for (sx in 0:1) {
       au <- which(d$role == "aunt_uncle" & d$side == sd & d$male == sx)
-      ai <- lapply(au, function(i) idx[f[idx] == f[i]])
+      ai <- fam_idx(au)
       lab <- paste(sd, if (sx == 1) "uncle" else "aunt")
       addp(paste0(lab, "-nephew"), rep(au, lengths(ai)), unlist(ai))
       sps <- row(f[au], d$Spouse_ID[au])
@@ -243,7 +249,7 @@
       ch <- which(d$role == "cousin" & d$side == sd)
       par_au <- if (sx == 1) d$Father_ID[ch] else d$Mother_ID[ch]
       ch <- ch[par_au %in% d$ID[au]]
-      ci <- lapply(ch, function(i) idx[f[idx] == f[i]])
+      ci <- fam_idx(ch)
       addp(paste("cousins via", lab), rep(ch, lengths(ci)), unlist(ci))
     }
   }
@@ -252,7 +258,8 @@
   addp("spouse's father-index", row(f[idx], d$Father_ID[spr]), idx)
   addp("spouse's mother-index", row(f[idx], d$Mother_ID[spr]), idx)
   ss <- which(d$role == "spouse_sibling")
-  ssp <- vapply(ss, function(i) { s <- which(f == f[i] & d$role == "index_spouse" & d$Father_ID == d$Father_ID[i] & d$Mother_ID == d$Mother_ID[i]); if (length(s)) s[1] else NA_integer_ }, integer(1))
+  isp <- which(d$role == "index_spouse")
+  ssp <- isp[match(paste(f[ss], d$Father_ID[ss], d$Mother_ID[ss]), paste(f[isp], d$Father_ID[isp], d$Mother_ID[isp]))]
   addp("spouse's sibling-index", ss, row(f[ss], d$Spouse_ID[ssp]))
   # index children
   kc <- which(d$role == "index_child")
@@ -262,14 +269,16 @@
   addp("mother-child (index generation)", km, kc)
   # ordinary (non-twin) siblings of the index parent with that parent's children
   istw <- if (!is.null(d$Cotwin_ID)) d$Cotwin_ID > 0 else rep(FALSE, nrow(d))
+  fk <- fam_idx(kc)
   sn <- lapply(seq_along(kc), function(j) {
     if (is.na(ip[j]) || adp[ip[j]] == 1) return(integer(0))   # an adoptee's siblings are not genetic relatives
-    idx[f[idx] == f[kc[j]] & idx != ip[j] & !istw[idx]]
+    o <- fk[[j]]; o[o != ip[j] & !istw[o]]
   })
   addp("sibling-niece/nephew", unlist(sn), rep(kc, lengths(sn)))
-  k1 <- kc[!duplicated(paste(d$Father_ID[kc], d$Mother_ID[kc]))]
-  k2 <- vapply(k1, function(i) { o <- which(seq_len(nrow(d)) != i & d$Famid == d$Famid[i] & d$Father_ID == d$Father_ID[i] &
-                                             d$Mother_ID == d$Mother_ID[i] & d$role == "index_child"); if (length(o)) o[1] else NA_integer_ }, integer(1))
+  sibkey <- paste(f[kc], d$Father_ID[kc], d$Mother_ID[kc])
+  k1 <- kc[!duplicated(sibkey)]
+  rest <- kc[duplicated(sibkey)]
+  k2 <- rest[match(paste(f[k1], d$Father_ID[k1], d$Mother_ID[k1]), sibkey[duplicated(sibkey)])]
   addp("siblings (index children)", k1, k2)
   gpk <- row(f[kc], d$Father_ID[ip])
   addp("grandparent-grandchild (index children)", gpk, kc)
@@ -279,8 +288,9 @@
       cot <- row(f[ipz], d$Cotwin_ID[ipz])
       addp(paste(z, if (z == "MZ") "co-twin-niece/nephew" else "twin-niece/nephew"), cot, kcz)
       # children of the two twins
-      ck <- lapply(seq_along(kcz), function(j) kcz[ip[match(kcz, kc)] == cot[j]])
-      a <- kcz[ipz < cot]; bb <- lapply(which(ipz < cot), function(j) kc[ip == cot[j]])
+      kc_by_ip <- split(kc[!is.na(ip)], ip[!is.na(ip)])
+      a <- kcz[ipz < cot]
+      bb <- kc_by_ip[as.character(cot[ipz < cot])]; bb[vapply(bb, is.null, logical(1))] <- list(integer(0))
       addp(paste("children of", z, "twins"), rep(a, lengths(bb)), unlist(bb))
     }
     mz <- which(d$Cotwin_ID > 0 & d$zygosity == "MZ")
@@ -332,10 +342,10 @@
 #' and the index children belong to the generation after the parents.
 #'
 #' @param spec The path of a YAML settings file, or a specification returned by
-#'   \code{\link{read_spec}}. The template family is the same for every
-#'   design; with \code{design: adoption} the table also has adoptive
-#'   parents, adoptive siblings, birth parents and biological siblings reared
-#'   apart.
+#'   \code{\link{read_spec}}. The template family, and so the table, is the
+#'   same for every design: it includes twins, the extended relatives and the
+#'   adoption relationships (adoptive parents and siblings, birth parents,
+#'   biological siblings reared apart).
 #' @return A data frame with columns \code{relationship}, \code{trait1},
 #'   \code{trait2} and \code{expected_cov} (the covariance of
 #'   \code{trait1} in the first relative with \code{trait2} in the second).
@@ -356,5 +366,19 @@
 #' @export
 expected_relatives <- function(spec) {
   spec <- read_spec(spec)
-  .expected_relatives(attr(spec, "model"), design = spec$design)
+  .expected_relatives(attr(spec, "model"))
+}
+
+# Expected and realized covariances between relatives, for relatives_cov.csv.
+# The rows are the same for every design and choice of design_relatives;
+# relationships that the sample does not contain have realized_cov NA and
+# n_pairs 0.
+.relatives_table <- function(model, d) {
+  tryCatch({
+    ex <- .expected_relatives(model)
+    re <- .realized_relatives(d)
+    r <- merge(ex, re, by = c("relationship", "trait1", "trait2"), all.x = TRUE, sort = FALSE)
+    r$n_pairs[is.na(r$n_pairs)] <- 0L
+    r[order(match(r$relationship, unique(ex$relationship)), match(r$trait2, model$traits), match(r$trait1, model$traits)), ]
+  }, error = function(e) NULL)
 }

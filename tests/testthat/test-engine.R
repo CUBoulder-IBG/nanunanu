@@ -14,9 +14,18 @@ test_that("meiosis transmits one parental allele at every locus", {
   set.seed(1)
   H1 <- matrix(as.raw(rbinom(200, 1, .5)), 10); H2 <- matrix(as.raw(rbinom(200, 1, .5)), 10)
   par <- sample.int(10, 50, replace = TRUE)
-  C <- ETFD.PGS:::meiosis_free_cpp(H1, H2, par)
+  P1 <- ETFD.PGS:::pack_haps_cpp(H1); P2 <- ETFD.PGS:::pack_haps_cpp(H2)
+  expect_identical(ETFD.PGS:::unpack_haps_cpp(P1, 20L), H1)
+  C <- ETFD.PGS:::unpack_haps_cpp(ETFD.PGS:::meiosis_free_cpp(P1, P2, par), 20L)
   ok <- (C == H1[par, ]) | (C == H2[par, ])
   expect_true(all(ok))
+  # each locus comes from haplotype 1 about half the time
+  differ <- H1[par, ] != H2[par, ]
+  expect_equal(mean(C[differ] == H1[par, ][differ]), 0.5, tolerance = 0.1)
+  # packed scores and dosages equal the unpacked ones
+  W <- matrix(rnorm(40), 20)
+  expect_equal(ETFD.PGS:::score_haps_cpp(P1, W), matrix(as.integer(H1), 10) %*% W)
+  expect_equal(ETFD.PGS:::dosage_cpp(P1, P2, 1:10, 1:20), matrix(as.integer(H1) + as.integer(H2), 10))
 })
 
 test_that("a small simulation runs end to end and is internally consistent", {
@@ -38,7 +47,7 @@ test_that("a small simulation runs end to end and is internally consistent", {
   expect_lt(max(abs(re$value - tg$value)), 0.002)
   expect_equal(sum(gs[statistic == "related_remaining"]$value), 0)
   # spouses are never siblings
-  par <- d[role != "offspring"]
+  par <- d[role != "index"]
   fa <- par[role == "father"]; mo <- par[role == "mother"][match(fa$Spouse_ID, par[role == "mother"]$ID)]
   expect_false(any(fa$Father_ID == mo$Father_ID))
 })
@@ -48,7 +57,7 @@ test_that("make_pgs hits the target R2 and the haplotypic scores add up", {
   if (!file.exists(file.path(dir, "haplotypes.rds"))) simulate(small_spec(dir), quiet = TRUE)
   p <- make_pgs(dir, weights = "population", r2 = c(0.03, 0.02), seed = 3)
   d <- merge(data.table::fread(file.path(dir, "data.csv")), p$scores, by = "ID")
-  kids <- d[role == "offspring"]
+  kids <- d[role == "index"]
   expect_equal(cor(kids$dPGS_pop_a, kids$Y_a)^2, 0.03, tolerance = 1e-6)
   expect_equal(kids$dPGS_pop_b, kids$PGS_Tp_pop_b + kids$PGS_Tm_pop_b, tolerance = 1e-10)
   # father's genotype score = his transmitted + non-transmitted haplotypic scores

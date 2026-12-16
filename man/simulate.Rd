@@ -100,56 +100,78 @@ for a GWAS.
 
 \strong{Designs.} \code{design} says who is sampled from the last
 generations. \code{nuclear}: two parents and their children. The three
-extended designs sample whole extended families of about 45 people, built
-around an "index" sibship in the target generation:
+extended designs sample families built around an "index" sibship in the
+target generation. Which relatives are sampled is set by
+\code{design_relatives}: \code{core} (the default; about 15 people per
+family) samples the index sibship, their parents, their spouses and their
+children, the relatives used by standard extended twin-family models;
+\code{extended} (about 45 people per family, and 3 to 4 times the run
+time and memory) adds the four grandparents, aunts and uncles with their
+spouses, cousins, and the spouses' parents and siblings.
 \itemize{
   \item \code{etfd} (extended twin family design; Eaves et al., 1999;
   Keller et al., 2009): the index sibship contains a twin pair (half MZ,
   half DZ; an MZ co-twin is a copy of the twin's genome, a DZ co-twin a new
-  full sibling, born at the same time). Also sampled: the twins' siblings,
-  parents, four grandparents, aunts and uncles with their spouses, cousins,
-  the spouses of the twins and their siblings, those spouses' parents and
-  siblings, and the children of the index sibship.
+  full sibling, born at the same time), and the twins' other siblings.
   \item \code{efd}: the same family without twins (index sibships of two or
   more).
   \item \code{adoption}: as \code{efd}, plus one child in each family who
   was born to another couple and adopted at birth. The adoptee's family
   environment F comes from the adoptive (rearing) parents and the sibling
   environment S is shared with the adoptive siblings; the genome comes from
-  the birth parents, who are sampled too, with the adoptee's biological
-  siblings.
+  the birth parents, who are sampled too (in \code{core} as well), with
+  the adoptee's biological siblings.
 }
 Every person has a \code{role} (index, father, mother, grandfather,
 grandmother, aunt_uncle, aunt_uncle_spouse, cousin, index_spouse,
 spouse_father, spouse_mother, spouse_sibling, index_child, birth_father,
 birth_mother, biological_sibling) and, where it matters, a \code{side}
-(paternal or maternal). Families do not overlap: a person who would belong
-to two families appears only in the first (the log says how many relatives
-this left out, usually about 1\%). The index sibship's children are one
+(paternal or maternal). Families do not overlap and are not related to
+one another as closely as first cousins: index couples are chosen so that
+no two families share grandparents, index people never marry into
+another sampled family, and (with \code{extended}) a relative who would
+belong to two families appears only in the first (the log says how many
+relatives this left out, usually about 1\%). The index sibship's children are one
 generation beyond the target generation; they are produced by an extra
 round of mating among the target generation. Ages (\code{ages} settings)
-are assigned from the index sibship outwards with no deaths modelled;
-children, cousins and spouses' siblings whose age comes out negative were
-not yet born and are left out.
+are assigned from the index generation outwards with no deaths modelled:
+\code{ages: index_generation: mean} is the mean age of the index
+generation (the twins and their siblings; the children in the nuclear
+design). Its default makes the youngest generation in the data average
+about 16: 16 (SD 3) in the nuclear design and 44 (SD 5) in the extended
+designs, whose index children are then about 16 and the parents about 73.
+Index children, cousins and spouses' siblings whose age comes out negative
+were not yet born and are left out.
 
 Extended designs also write \code{pihat.csv}: for each pair of genetic
 relatives in a family, the proportion of the genome shared identical by
-descent (IBD0, IBD1, IBD2 and pihat), from crossovers simulated on the
-sex-specific deCODE genetic map (Halldorsson et al., 2019) with Haldane's
-map function (no crossover interference, so pihat varies a little more
-between pairs than in real data). They also write
-\code{relatives_cov.csv}: the expected covariance between each kind of
-relative (see \code{\link{expected_relatives}}) beside the covariance
-realized in the sample. Use \code{\link{to_wide}} for a one-row-per-family
-table, as most twin-family software needs.
+descent (IBD0, IBD1, \code{pihat_D} = IBD2, and pihat), from crossovers
+simulated on the sex-specific deCODE genetic map (Halldorsson et al.,
+2019) with crossover interference (Housworth & Stahl, 2003; parameters of
+Campbell et al., 2015). Every design writes \code{relatives_cov.csv}: the
+expected covariance between each kind of relative (see
+\code{\link{expected_relatives}}) beside the covariance realized in the
+sample, with the same rows for every design. Use \code{\link{to_wide}}
+for a one-row-per-family table, as most twin-family software needs; its
+columns are also the same for every design.
+
+\strong{Whole generations.} \code{output: generations_back: k} writes
+the whole population of the index generation and of the k generations
+before it (\code{generation_0.csv}, \code{generation_minus1.csv}, ...),
+and \code{output: base_population: true} the founders. IDs are unique
+within a run, so these files can be merged with the family data and with
+one another to build pedigrees of any depth.
 
 \strong{Population size and enlargement.} The target generation must supply
 both the sampled families and the held-out GWAS sample. If
 \code{population: size} is too small for that, the last three generations
 before the target are automatically enlarged. This does not change any
-expected variance or covariance, and it keeps the sampled people and the
-GWAS sample no more closely related than third cousins. The log file and
-\code{preview()} explain when this happens.
+expected variance or covariance: people related only through the enlarged
+sibships are third cousins. The log file and \code{preview()} explain when
+this happens. The held-out GWAS sample has one person per sibship, none of
+them in a sampled family or a sibling of anyone in one (more distant
+relatives of family members can be included, as in a real GWAS of the
+same population).
 
 \strong{Reproducibility.} The seed actually used is printed and stored in
 \code{resolved_spec.yml} (together with every setting, defaults included),
@@ -183,9 +205,13 @@ Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects 
 
 Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 
+Campbell, C. L., Furlotte, N. A., Eriksson, N., Hinds, D., & Auton, A. (2015). Escape from crossover interference increases with maternal age. \emph{Nature Communications}, 6, 6260. \doi{10.1038/ncomms7260}
+
 Eaves, L. J., Heath, A. C., Martin, N. G., Maes, H. H., Neale, M. C., Kendler, K. S., Kirk, K. M., & Corey, L. A. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. \emph{Twin Research}, 2, 62-80. \doi{10.1375/twin.2.2.62}
 
 Halldorsson, B. V., Palsson, G., Stefansson, O. A., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. \emph{Science}, 363, eaau1043. \doi{10.1126/science.aau1043}
+
+Housworth, E. A., & Stahl, F. W. (2003). Crossover interference in humans. \emph{American Journal of Human Genetics}, 73, 188-197. \doi{10.1086/376610}
 
 Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes, H. H. M., & Eaves, L. J. (2009). Modeling extended twin family data I: description of the Cascade model. \emph{Twin Research and Human Genetics}, 12, 8-18. \doi{10.1375/twin.12.1.8}
 

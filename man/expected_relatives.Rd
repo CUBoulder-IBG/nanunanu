@@ -8,10 +8,10 @@ expected_relatives(spec)
 }
 \arguments{
 \item{spec}{The path of a YAML settings file, or a specification returned by
-\code{\link{read_spec}}. The template family is the same for every
-design; with \code{design: adoption} the table also has adoptive
-parents, adoptive siblings, birth parents and biological siblings reared
-apart.}
+\code{\link{read_spec}}. The template family, and so the table, is the
+same for every design: it includes twins, the extended relatives and the
+adoption relationships (adoptive parents and siblings, birth parents,
+biological siblings reared apart).}
 }
 \value{
 A data frame with columns \code{relationship}, \code{trait1},

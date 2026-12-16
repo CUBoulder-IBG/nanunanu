@@ -15,10 +15,21 @@
 #' relatives of a kind than there are slots have missing values (\code{NA}) in
 #' the unused slots.
 #'
+#' The columns are the same, with the same names and order, for every design
+#' and every choice of \code{design_relatives}: slots for relatives that a
+#' design does not sample (grandparents in a \code{core} run, birth parents
+#' outside the adoption design, ...) are present and entirely \code{NA}. So
+#' wide data from different designs can be stacked or compared directly
+#' (drop all-\code{NA} columns if you prefer). Two family-level columns come
+#' first: \code{zygosity} of the twin pair (\code{"MZ"}, \code{"DZ"}, or
+#' \code{NA} when the family has no twins) and \code{index1_adopted} (1 when
+#' \code{index1} is an adoptee).
+#'
 #' @details
 #' \strong{Order of the index slots.} In the ETFD design the two twins always
 #' occupy \code{index1} and \code{index2}; other siblings follow in random
-#' order. In the adoption design the adoptee is \code{index1}.
+#' order. In the adoption design the adoptee is \code{index1}. In the
+#' nuclear design the children are the index slots.
 #'
 #' \strong{Relatives tied to an index person.} An index person's spouse, the
 #' spouse's parents and siblings, and the index person's children are placed
@@ -41,11 +52,11 @@
 #' @param caps Named list of the maximum number of slots per kind of relative;
 #'   the names are \code{index}, \code{aunt_uncle}, \code{aunt_uncle_spouse},
 #'   \code{cousin}, \code{spouse_sibling}, \code{index_child},
-#'   \code{biological_sibling}, \code{offspring} (nuclear design). Values you
-#'   do not give keep their defaults: index 4, aunt_uncle 4 per side,
-#'   aunt_uncle_spouse 4 per side, cousin 8 per side, spouse_sibling 3 per
-#'   index person, index_child 3 per index person, biological_sibling 3,
-#'   offspring 4.
+#'   \code{biological_sibling}. Values you do not give keep their defaults:
+#'   index 4, aunt_uncle 4 per side, aunt_uncle_spouse 4 per side, cousin 8
+#'   per side, spouse_sibling 3 per index person, index_child 3 per index
+#'   person, biological_sibling 3. Changing a cap changes the columns, so use
+#'   the same caps for data you want to stack.
 #' @param replicate Which replicate to read when \code{data} is a simulation.
 #' @param seed Optional seed for the random choice of kept relatives.
 #' @return A data.table with one row per family (\code{Famid}), with the
@@ -61,13 +72,14 @@
 to_wide <- function(data, vars = NULL, caps = list(), replicate = 1, seed = NULL) {
   if (inherits(data, "etfd_sim") || (is.character(data) && length(data) == 1 && dir.exists(data))) {
     dir <- .rep_dir(data, replicate)
-    f <- list.files(dir, pattern = "^data\\.(csv|rds)$", full.names = TRUE)[1]
-    data <- if (grepl("rds$", f)) readRDS(f) else data.table::fread(f)
+    data <- .read_table(.data_file(dir))
   }
   d <- as.data.frame(data)
   if (!is.null(seed)) set.seed(seed)
   cp <- list(index = 4, aunt_uncle = 4, aunt_uncle_spouse = 4, cousin = 8, spouse_sibling = 3,
-             index_child = 3, biological_sibling = 3, offspring = 4)
+             index_child = 3, biological_sibling = 3)
+  bad <- setdiff(names(caps), names(cp))
+  if (length(bad)) stop("Unknown cap(s): ", paste(bad, collapse = ", "), call. = FALSE)
   cp[names(caps)] <- caps
   if (is.null(vars)) vars <- intersect(c(grep("^Y_", names(d), value = TRUE), "age", "male",
                                          grep("^dPGS_", names(d), value = TRUE)), names(d))
@@ -103,8 +115,6 @@ to_wide <- function(data, vars = NULL, caps = list(), replicate = 1, seed = NULL
     one("birth_father"); one("birth_mother")
     k <- pick(fam[r == "biological_sibling"], cp$biological_sibling, "biological_sibling")
     d$.slot[k] <- paste0("biological_sibling", seq_along(k))
-    k <- pick(fam[r == "offspring"], cp$offspring, "offspring")
-    d$.slot[k] <- paste0("offspring", seq_along(k))
     idx <- fam[r == "index"]
     first <- integer(0)
     if (!is.null(d$Cotwin_ID)) first <- idx[d$Cotwin_ID[idx] > 0]
@@ -135,17 +145,30 @@ to_wide <- function(data, vars = NULL, caps = list(), replicate = 1, seed = NULL
   long <- data.table::melt(dd, id.vars = c("Famid", ".slot"), measure.vars = vars, variable.factor = FALSE,
                            value.name = "value")
   long[, col := paste0(.slot, "_", variable)]
-  sl <- unique(dd$.slot)
-  grp <- c("index", "offspring", "father", "mother", "grandfather", "grandmother", "aunt_uncle_spouse", "aunt_uncle",
-           "cousin", "birth", "biological")
-  rank <- vapply(sl, function(z) which(startsWith(z, grp))[1], integer(1))
-  pad <- gsub("([0-9]+)", "\\1", sl)
-  pad <- vapply(regmatches(sl, gregexpr("[0-9]+|[^0-9]+", sl)), function(p)
-    paste(ifelse(grepl("^[0-9]+$", p), sprintf("%04d", as.integer(ifelse(grepl("^[0-9]+$", p), p, "0"))), p), collapse = ""), character(1))
-  slot_order <- sl[order(rank, pad)]
+  # every possible slot, in a fixed order, so that the columns are the same
+  # whatever the design (slots a design does not have are NA)
+  num <- function(base, n) if (n > 0) paste0(base, seq_len(n)) else character(0)
+  per_index <- function(j) { pre <- paste0("index", j)
+    c(pre, paste0(pre, c("_spouse", "_spouse_father", "_spouse_mother")),
+      num(paste0(pre, "_spouse_sibling"), cp$spouse_sibling), num(paste0(pre, "_child"), cp$index_child)) }
+  slot_order <- c(unlist(lapply(seq_len(cp$index), per_index)), "father", "mother",
+                  "grandfather_paternal", "grandmother_paternal", "grandfather_maternal", "grandmother_maternal",
+                  unlist(lapply(c("paternal", "maternal"), function(sd)
+                    c(num(paste0("aunt_uncle_", sd), cp$aunt_uncle), num(paste0("aunt_uncle_spouse_", sd), cp$aunt_uncle_spouse),
+                      num(paste0("cousin_", sd), cp$cousin)))),
+                  "birth_father", "birth_mother", num("biological_sibling", cp$biological_sibling))
   cols <- as.vector(t(outer(slot_order, vars, paste, sep = "_")))
   w <- data.table::dcast(long, Famid ~ col, value.var = "value")
-  w <- w[, c("Famid", intersect(cols, names(w))), with = FALSE]
+  miss <- setdiff(cols, names(w))
+  if (length(miss)) w[, (miss) := NA_real_]
+  w <- w[, c("Famid", cols), with = FALSE]
+  # family-level columns: the twins' zygosity (twins are index1 and index2)
+  # and whether index1 is an adoptee
+  fam1 <- d[!is.na(d$.slot) & d$.slot == "index1", , drop = FALSE]
+  zy <- if (!is.null(d$zygosity)) ifelse(fam1$zygosity %in% c("MZ", "DZ"), fam1$zygosity, NA_character_) else rep(NA_character_, nrow(fam1))
+  ad <- if (!is.null(d$adopted)) as.integer(fam1$adopted == 1) else rep(0L, nrow(fam1))
+  w[, `:=`(zygosity = zy[match(Famid, fam1$Famid)], index1_adopted = ad[match(Famid, fam1$Famid)])]
+  data.table::setcolorder(w, c("Famid", "zygosity", "index1_adopted"))
   dropped <- unlist(dropped)
   if (length(dropped))
     message("to_wide(): left out by the caps: ", paste(sprintf("%s %d", names(dropped), dropped), collapse = ", "))
@@ -183,8 +206,7 @@ merge_designs <- function(..., replicate = 1) {
     a <- x[[i]]
     if (inherits(a, "etfd_sim") || (is.character(a) && length(a) == 1 && dir.exists(a))) {
       dir <- .rep_dir(a, replicate)
-      f <- list.files(dir, pattern = "^data\\.(csv|rds)$", full.names = TRUE)[1]
-      a <- if (grepl("rds$", f)) readRDS(f) else data.table::fread(f)
+      a <- .read_table(.data_file(dir))
     }
     a <- data.table::as.data.table(a)
     a[, source := nm[i]]

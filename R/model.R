@@ -96,7 +96,8 @@
   if (is.null(fp) || is.null(fm)) return(NULL)
 
   # a parenting phenotype made only of F gives F no new input each generation:
-  # its variance either dies out or grows without limit, with no equilibrium
+  # its variance shrinks to zero (or, with implausibly strong paths, grows
+  # without limit)
   if (any(fp != 0) || any(fm != 0)) {
     nonF <- setdiff(cols, cols[ci("F")])
     onlyF <- rowSums(abs(Vp[, nonF, drop = FALSE])) == 0
@@ -106,9 +107,9 @@
         paste0("the custom parenting phenotype ", paste(rownames(Vp)[onlyF & used], collapse = ", "))
       .err(log, if (spec$vt$parenting == "custom") "vt$weights" else "vt$parenting",
            paste0(what, " is made only of the family environment F. A child's F would then be built only ",
-                  "from the parents' F, with no new input, so its variance could never settle: it would die ",
-                  "out or grow without limit over the generations. Use 'environmental' (F + E) to model ",
-                  "transmission of the environmentally caused part of the parents' traits, or 'phenotypic'."))
+                  "from the parents' F, with no new input, so its variance would shrink to zero over the ",
+                  "generations (or, only with implausibly strong paths, grow without limit). Use 'environmental' ",
+                  "(F + E) to model transmission of the environmentally caused part of the parents' traits, or 'phenotypic'."))
       return(NULL)
     }
   }
@@ -257,7 +258,11 @@
     # generations (blood relatives, spouses and in-laws). With at least 60
     # people per family, fewer than about 2% of spouses and in-laws already
     # belong to another sampled family.
-    need_N <- max(need_N, ceiling(60 * spec$n_families + 2.5 * spec$gwas$n_heldout))
+    # With design_relatives: core, a family needs only the index couple and
+    # sibship, but families must not share grandparents (so they are not
+    # related), which uses up the couples of the parents' brothers and sisters.
+    per_family <- if (identical(spec$design_relatives, "extended")) 60 else .core_per_family()
+    need_N <- max(need_N, ceiling(per_family * spec$n_families + 2.5 * spec$gwas$n_heldout))
   }
   expanded <- FALSE
   if (need_N > sizes[G]) {   # sizes[G] is generation G-1 (parents of the target generation)
@@ -270,6 +275,9 @@
   }
   kids_per_family <- if (off$distribution == "poisson") lambda / (1 - exp(-lambda)) else nfix
   list(N = N, G = G, growth = growth, lambda = lambda, distribution = off$distribution,
-       nfix = nfix, sizes = sizes, expanded = expanded, need_N = need_N,
+       nfix = nfix, sizes = sizes, expanded = expanded, need_N = need_N, per_family = if (exists("per_family", inherits = FALSE)) per_family else NA,
        frac_with_children = frac, kids_per_family = kids_per_family)
 }
+
+# people per family per generation needed for design_relatives: core (see .pop_plan)
+.core_per_family <- function() getOption("ETFD.PGS.core_per_family", 8)

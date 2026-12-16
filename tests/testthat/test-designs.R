@@ -33,8 +33,8 @@ test_that("expected relatives' covariances equal the Cascade model's algebra (Ke
   expect_equal(unname(E[names(cas)]), unname(cas), tolerance = 1e-10)
 })
 
-ext_spec <- function(design, dir) {
-  write_spec(c("traits: [a]", sprintf("design: %s", design), "n_families: 150", "seed: 4",
+ext_spec <- function(design, dir, relatives = "extended") {
+  write_spec(c("traits: [a]", sprintf("design: %s", design), sprintf("design_relatives: %s", relatives), "n_families: 150", "seed: 4",
                "variance: {A_pgs: [0.2], A_latent: [0.3], S: [0.1], TW: [0.05], MZ: [0.05]}",
                "mating: {r: 0.3}", "vt: {f: 0.15}", "population: {size: 3000, generations: 4}",
                "genetics: {n_cv_pgs: 100, n_cv_latent: 100}", "gwas: {n_heldout: 1000}",
@@ -89,4 +89,56 @@ test_that("EFD: index sibships have at least two siblings", {
   simulate(ext_spec("efd", dir), quiet = TRUE)
   d <- data.table::fread(file.path(dir, "data.csv"))
   expect_true(all(d[role == "index", .N, by = Famid]$N >= 2))
+})
+
+test_that("design_relatives: core samples the index sibship, parents, spouses and children only", {
+  dir <- file.path(tempdir(), "etfd_test_core")
+  f <- ext_spec("etfd", dir, relatives = "core")
+  x <- readLines(f); x <- sub("output: \\{", "output: {generations_back: 2, format: csv.gz, ", x); writeLines(x, f)
+  sim <- simulate(f, quiet = TRUE)
+  d <- ETFD.PGS:::.read_table(file.path(dir, "data.csv.gz"))
+  expect_setequal(unique(d$role), c("index", "father", "mother", "index_spouse", "index_child"))
+  expect_false(any(duplicated(d$ID)))
+  # index spouses are never index people of another family
+  expect_false(any(d[role == "index_spouse"]$ID %in% d[role == "index"]$ID))
+  # whole-generation files link to the family data through IDs
+  g0 <- ETFD.PGS:::.read_table(file.path(dir, "generation_0.csv.gz"))
+  g1 <- ETFD.PGS:::.read_table(file.path(dir, "generation_minus1.csv.gz"))
+  g2 <- ETFD.PGS:::.read_table(file.path(dir, "generation_minus2.csv.gz"))
+  expect_true(all(d[role == "index"]$ID %in% g0$ID))
+  expect_true(all(d[role == "father"]$ID %in% g1$ID))
+  fa <- g1[match(d[role == "father"]$ID, g1$ID)]
+  expect_true(all(fa$Father_ID %in% g2$ID))
+  expect_equal(fa$Y_a, d[role == "father"]$Y_a)
+  # the specified PGS in the generation files equals that in the data
+  k <- d[role == "index" & Cotwin_ID == 0]
+  expect_equal(g0$dPGS_a[match(k$ID, g0$ID)], k$dPGS_a, tolerance = 1e-10)
+  # relatives_cov.csv has the same rows whatever the design and relatives
+  rc_core <- data.table::fread(file.path(dir, "relatives_cov.csv"))
+  rc_ext <- data.table::fread(file.path(tempdir(), "etfd_test_etfd", "relatives_cov.csv"))
+  expect_identical(rc_core$relationship, rc_ext$relationship)
+  expect_true(all(rc_core[relationship == "first cousins" | grepl("cousins", relationship)]$n_pairs == 0))
+  # to_wide gives the same columns for every design
+  w_core <- suppressMessages(to_wide(sim))
+  w_ext <- suppressMessages(to_wide(file.path(tempdir(), "etfd_test_etfd")))
+  w_ad <- suppressMessages(to_wide(file.path(tempdir(), "etfd_test_adopt")))
+  expect_identical(names(w_core), names(w_ext))
+  expect_identical(names(w_core), names(w_ad))
+  expect_true(all(is.na(w_core$grandfather_paternal_Y_a)))
+  expect_true(all(w_core$zygosity %in% c("MZ", "DZ")))
+})
+
+test_that("crossover interference narrows the spread of sibling pihat without changing its mean", {
+  nf <- 4000
+  ped <- data.frame(family = rep(seq_len(nf), each = 4), id = seq_len(4 * nf), clone_row = 0)
+  base <- 4 * (ped$family - 1)
+  ped$father_row <- ifelse(rep(c(0, 0, 1, 1), nf) > 0, base + 1, 0)
+  ped$mother_row <- ifelse(rep(c(0, 0, 1, 1), nf) > 0, base + 2, 0)
+  pr <- cbind(seq(3, 4 * nf, 4), seq(4, 4 * nf, 4))
+  op <- options(ETFD.PGS.crossover_interference = FALSE); h <- ETFD.PGS:::.ibd_pairs(ped, pr, 5); options(op)
+  op <- options(ETFD.PGS.crossover_interference = TRUE); i <- ETFD.PGS:::.ibd_pairs(ped, pr, 5); options(op)
+  expect_equal(mean(i[, "pihat"]), 0.5, tolerance = 0.01)
+  expect_equal(mean(i[, "pihat_D"]), 0.25, tolerance = 0.01)
+  expect_lt(sd(i[, "pihat"]), 0.96 * sd(h[, "pihat"]))
+  expect_gt(sd(i[, "pihat"]), 0.034); expect_lt(sd(i[, "pihat"]), 0.046)
 })

@@ -163,6 +163,44 @@ generations.
     (to 1e-15) with the Cascade algebra of Keller et al. (2009, Appendix A)
     for one trait at equilibrium (unit test).
 
+## Stage-2 follow-ups (Dec 2026, version 0.2.1)
+
+* `design_relatives: core | extended` (default core). core = index sibship,
+  parents, index spouses, index children (+ birth parents and biological
+  siblings in adoption); extended = also grandparents, aunts/uncles and their
+  spouses, cousins, spouses' parents and siblings. Index people never marry
+  into another sampled family (tagged mating); families share no
+  grandparents. Population enlargement: 8 (core) or 60 (extended) people per
+  family per generation + 2.5 per held-out GWAS person.
+* Held-out GWAS: one per sibship, not in or siblings of sampled families
+  (cousins of family members allowed).
+* Ages: `ages: index_generation: {mean, sd}`; defaults make the youngest
+  generation average about 16 (nuclear 16/3; extended 44/5, index children
+  ~16, parents ~73). Grandparents (extended only) ~100: no mortality.
+* Crossover interference: Housworth-Stahl gamma model with sex- and
+  chromosome-specific nu and p from Campbell et al. (2015), as distributed
+  with Ped-sim (inst/extdata/crossover_interference_campbell2015.tsv);
+  burn-in of 3 Morgans for stationarity. Full-sib pihat SD 0.045 -> 0.040
+  (observed 0.036 from marker data; Visscher et al. 2006). Option
+  `genetics: crossover_interference` (default true).
+* pihat.csv: IBD2 renamed `pihat_D` (dominance relationship).
+* `relatives_cov.csv`: identical rows for every design (nuclear included);
+  absent relationships have n_pairs 0.
+* `to_wide()`: fixed columns for every design (absent slots NA), family-level
+  `zygosity` and `index1_adopted`; nuclear children have role `index`.
+* Whole-generation files (`output: generations_back`, `base_population`),
+  linked by globally unique IDs; no separate family-link file is needed.
+* Scale: bit-packed haplotypes in memory and on disk; great-grandparents
+  kept only for extended; earlier generations subset to needed people once
+  families are chosen; quadratic R loops removed; IBD, meiosis on the map and
+  relatives' pairs in C++ with std::thread (`options(ETFD.PGS.threads)`).
+  Measured (2-core cloud machine, 500+500 CVs, ETFD core): 10k families 54 s
+  and 1.0 GB; 50k 250 s and 4.1 GB; 100k estimated ~8 min and ~8 GB;
+  ETFD extended 10k 286 s and 3.7 GB (was 1k: 97 s, 2.0 GB); nuclear 50k
+  50 s and 0.8 GB.
+  `preview()` estimates time and peak memory and warns above 80% of RAM.
+* `output: format: csv.gz` added.
+
 ## GWAS and PGS
 
 * `A_pgs` sets the quality of the study's PGS (its R-squared in generation 0);

@@ -19,6 +19,12 @@
   map$len_male <- vapply(map$cm_male, max, numeric(1))
   map$len_female <- vapply(map$cm_female, max, numeric(1))
   map$len_mb <- vapply(map$mb, max, numeric(1))
+  # crossover interference parameters (Campbell et al. 2015, as distributed
+  # with Ped-sim): gamma shape nu and escape proportion p, per chromosome
+  it <- utils::read.delim(system.file("extdata", "crossover_interference_campbell2015.tsv", package = "ETFD.PGS"),
+                          comment.char = "#", header = FALSE, col.names = c("chr", "male_nu", "male_p", "female_nu", "female_p"))
+  it <- it[match(seq_along(map$mb), it$chr), ]
+  map$nu_male <- it$male_nu; map$p_male <- it$male_p; map$nu_female <- it$female_nu; map$p_female <- it$female_p
   .map_cache$map <- map
   map
 }
@@ -45,13 +51,15 @@
 .gametes <- function(ids, male, kseed) {
   if (is.null(kseed)) return(NULL)
   map <- .genetic_map()
-  gametes_cpp(as.numeric(ids), as.integer(male), kseed, if (male == 1) map$len_male else map$len_female)
+  xi <- .xo_interference(map)
+  if (male == 1) gametes_cpp(as.numeric(ids), 1L, kseed, map$len_male, xi$nu_male, xi$p_male)
+  else gametes_cpp(as.numeric(ids), 0L, kseed, map$len_female, xi$nu_female, xi$p_female)
 }
 
 # Transmission of one CV set from parents (rows of H1/H2) to children.
 .transmit_set <- function(H1, H2, rows, gam, male, pos) {
   if (is.null(gam)) return(meiosis_free_cpp(H1, H2, rows))
-  meiosis_apply_cpp(H1, H2, rows, gam, pos$chrom - 1L, if (male == 1) pos$cM_male else pos$cM_female)
+  meiosis_apply_cpp(H1, H2, rows, gam, pos$chrom - 1L, if (male == 1) pos$cM_male else pos$cM_female, .threads())
 }
 
 # IBD between pairs of relatives. ped: data frame ordered within family with
@@ -61,11 +69,32 @@
 # rows. Returns IBD0, IBD1, IBD2 and pihat.
 .ibd_pairs <- function(ped, pairs, kseed) {
   map <- .genetic_map()
+  xi <- .xo_interference(map)
   res <- ibd_pairs_cpp(as.integer(ped$family), as.numeric(ped$id), as.integer(ped$father_row) - 1L,
                        as.integer(ped$mother_row) - 1L, as.integer(ped$clone_row) - 1L,
                        matrix(as.integer(pairs) - 1L, ncol = 2), kseed,
                        unname(map$mb), unname(map$cm_male), unname(map$cm_female),
-                       unname(map$len_male), unname(map$len_female))
-  colnames(res) <- c("IBD0", "IBD1", "IBD2", "pihat")
+                       unname(map$len_male), unname(map$len_female),
+                       xi$nu_male, xi$p_male, xi$nu_female, xi$p_female, .threads())
+  # pihat_D, the proportion of the genome shared on both chromosomes (IBD2),
+  # is the dominance relationship of a non-inbred pair
+  colnames(res) <- c("IBD0", "IBD1", "pihat_D", "pihat")
   res
+}
+
+# Number of threads for compiled steps that run in parallel (IBD, meiosis):
+# options(ETFD.PGS.threads = n), else all (logical) cores.
+.threads <- function() {
+  n <- getOption("ETFD.PGS.threads")
+  if (is.null(n)) n <- parallel::detectCores()
+  if (is.na(n) || n < 1) n <- 1L
+  as.integer(n)
+}
+
+# Interference parameters in use: those of the map, or none (Haldane) with
+# options(ETFD.PGS.crossover_interference = FALSE).
+.xo_interference <- function(map) {
+  if (isFALSE(getOption("ETFD.PGS.crossover_interference", TRUE)))
+    return(list(nu_male = numeric(0), p_male = numeric(0), nu_female = numeric(0), p_female = numeric(0)))
+  map[c("nu_male", "p_male", "nu_female", "p_female")]
 }

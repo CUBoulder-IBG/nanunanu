@@ -68,10 +68,28 @@
 .write_table <- function(x, path_noext, format = "csv") {
   if (format == "rds") {
     p <- paste0(path_noext, ".rds"); saveRDS(x, p)
+  } else if (format == "csv.gz") {
+    p <- paste0(path_noext, ".csv.gz"); data.table::fwrite(x, p, compress = "gzip")
   } else {
     p <- paste0(path_noext, ".csv"); data.table::fwrite(x, p)
   }
   p
+}
+
+# Read a table written by .write_table(), whatever its format.
+.read_table <- function(f) {
+  if (grepl("rds$", f)) return(readRDS(f))
+  if (grepl("gz$", f) && !requireNamespace("R.utils", quietly = TRUE)) {
+    # fread() needs R.utils for .gz files; fall back to a slower reader
+    return(data.table::as.data.table(utils::read.csv(gzfile(f), stringsAsFactors = FALSE)))
+  }
+  data.table::fread(f, showProgress = FALSE)
+}
+
+# The data file of a run directory (data.csv, data.csv.gz or data.rds).
+.data_file <- function(dir, name = "data") {
+  f <- list.files(dir, pattern = paste0("^", name, "\\.(csv|csv\\.gz|rds)$"), full.names = TRUE)
+  if (length(f)) f[1] else NA_character_
 }
 
 # Lets data.table syntax work in code evaluated in this namespace (and its tests).
@@ -79,3 +97,12 @@
 
 # data.table column names used with non-standard evaluation
 utils::globalVariables(c("col", ".slot", "variable", "source", "Famid", "ID_source"))
+
+# Memory tracing for development: options(ETFD.PGS.memtrace = TRUE) prints the
+# resident and peak memory of the R process at labelled points.
+.memtrace <- function(label) {
+  if (!isTRUE(getOption("ETFD.PGS.memtrace"))) return(invisible())
+  st <- tryCatch(readLines("/proc/self/status"), error = function(e) character(0))
+  g <- function(k) { x <- grep(k, st, value = TRUE); if (length(x)) as.numeric(gsub("[^0-9]", "", x)) / 1e6 else NA }
+  message(sprintf("[mem] %-28s rss %.2f GB  peak %.2f GB  (%s)", label, g("VmRSS"), g("VmHWM"), format(Sys.time(), "%H:%M:%S")))
+}

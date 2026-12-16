@@ -159,12 +159,30 @@ instantly, before anything is simulated.
   \item{Index sibship, role}{In an extended family, the sibship (twins and
     their siblings) around which the family is built. Every other member's
     \code{role} (father, cousin, spouse_sibling, ...) is relative to it.}
-  \item{Identity by descent (IBD), pihat}{Two relatives share a stretch of
-    genome IBD when both inherited it from the same ancestor. At any point
-    of the genome a pair shares 0, 1 or 2 copies IBD; pihat = P(IBD2) +
-    P(IBD1)/2 is the proportion of the genome shared, which varies around
-    its pedigree expectation (0.5 for siblings, 0.25 for grandparents, ...)
-    because crossovers are random (Visscher et al., 2006).}
+  \item{Identity by descent (IBD), pihat, pihat_D}{Two relatives share a
+    stretch of genome IBD when both inherited it from the same ancestor. At
+    any point of the genome a pair shares 0, 1 or 2 copies IBD; pihat =
+    P(IBD2) + P(IBD1)/2 is the proportion of the genome shared (the
+    realized additive genetic relationship), which varies around its
+    pedigree expectation (0.5 for siblings, 0.25 for grandparents, ...)
+    because crossovers are random (Visscher et al., 2006). pihat_D =
+    P(IBD2), the proportion shared on both chromosomes, is the realized
+    dominance relationship (expected 0.25 for full siblings, 0 for parents
+    and children).}
+  \item{Crossover interference}{A crossover makes another one nearby less
+    likely, so crossovers are more evenly spaced than at random. This
+    narrows the spread of pihat between pairs of relatives by about 10\%
+    (Caballero et al., 2019). Simulated with the Housworth-Stahl model and
+    the sex- and chromosome-specific parameters of Campbell et al. (2015)
+    (\code{genetics: crossover_interference}, on by default).}
+  \item{Core and extended relatives}{\code{design_relatives: core} (the
+    default) samples the index sibship (twins and their siblings), their
+    parents, spouses and children (plus, in the adoption design, the birth
+    parents and biological siblings): the relatives used by standard
+    extended twin-family models. \code{extended} adds grandparents, aunts and
+    uncles with their spouses, cousins, and the spouses' parents and
+    siblings. Larger pedigrees can also be built from the whole-generation
+    files (\code{output: generations_back}).}
   \item{Unique environment, E}{Everything else: environmental influences not
     shared with relatives, plus measurement error. Never entered; it is
     whatever is left so that the trait's variance is 1 in generation 0.}
@@ -284,8 +302,8 @@ the "upstream" one (the PGS, the parent's trait, or the wife).
 \section{Output files of a run}{
 
 \describe{
-  \item{\code{data.csv}}{One row per sampled person (parents and children
-    of each family): IDs, family, role, generation, sex (\code{male}),
+  \item{\code{data.csv}}{One row per sampled person: IDs, family, role
+    (the children of a nuclear family have role \code{index}), generation, sex (\code{male}),
     population and ancestry (with stratification), each trait (\code{Y_}),
     each true component (\code{Apgs_}, \code{Alat_}, \code{F_}, \code{E_},
     and \code{P_} with stratification), and the mating (\code{MP_}) and
@@ -304,11 +322,29 @@ the "upstream" one (the PGS, the parent's trait, or the wife).
     means the person is not in the data.}
   \item{\code{pihat.csv}}{Extended designs: one row per pair of genetic
     relatives within a family: their IDs, relationship, expected pihat
-    (from the pedigree) and the realized IBD0, IBD1, IBD2 and pihat.}
-  \item{\code{relatives_cov.csv}}{Extended designs: for each kind of
-    relative pair (MZ twins, cousins, spouse's father, ...) and pair of
+    (from the pedigree) and the realized IBD0, IBD1, \code{pihat_D} (=
+    IBD2) and \code{pihat}.}
+  \item{\code{relatives_cov.csv}}{For each kind of relative pair (MZ
+    twins, cousins, spouse's father, adoptive siblings, ...) and pair of
     traits, the expected covariance (\code{\link{expected_relatives}}) and
-    the realized covariance and number of pairs in the sample.}
+    the realized covariance and number of pairs in the sample. The rows are
+    the same for every design, so runs can be compared directly;
+    relationships that a design does not sample have \code{n_pairs} 0 and
+    \code{realized_cov} \code{NA}.}
+  \item{\code{generation_0.csv}, \code{generation_minus1.csv}, ...}{With
+    \code{output: generations_back: k}: the whole population of the index
+    generation and of each of the k generations before it, one row per
+    person: IDs (\code{ID}, \code{Father_ID}, \code{Mother_ID},
+    \code{Spouse_ID}), sex, traits, all components, mating and parenting
+    phenotypes, and the specified PGS with its two haplotypic parts. IDs are
+    unique within a run, so these files link to \code{data.csv} and to one
+    another (a person's parents are in the next file back), and larger
+    pedigrees can be assembled from them. The parents' non-transmitted PGS
+    follows by merging: for example, \code{PGS_NTp} is the father's
+    \code{dPGS} minus the child's \code{PGS_Tp}.}
+  \item{\code{base_population.csv}}{With \code{output: base_population:
+    true}: the same for generation 0 of the simulation (the founders,
+    before any assortative mating or vertical transmission).}
   \item{\code{pgs_truth.csv}}{The true SEM-PGS parameters (see above) for
     the specified PGS: \code{expected} (from algebra) and
     \code{realized_sample} (computed in the sampled families, the values a
@@ -324,11 +360,55 @@ the "upstream" one (the PGS, the parent's trait, or the wife).
   \item{\code{gwas_sumstats.csv}}{GWAS results from the held-out sample:
     effect estimate (\code{beta}), standard error, and, with
     stratification, estimates adjusted for ancestry (\code{beta_adj}).}
-  \item{\code{haplotypes.rds}}{Genomes of the sampled people, their parents
-    and grandparents, used by \code{make_pgs}.}
+  \item{\code{haplotypes.rds}}{Genomes of the sampled people and of the
+    parents of sampled parents, used by \code{make_pgs}. Alleles are stored
+    bit-packed (8 per byte).}
   \item{\code{resolved_spec.yml}}{Every setting actually used (defaults
     filled in) and the seed: running it again reproduces the run exactly.}
   \item{\code{log.txt}}{What happened in each generation, with notes.}
+}
+}
+
+\section{Computational efficiency}{
+
+Run time and memory grow about linearly with the number of families and
+the number of causal variants (CVs). \code{\link{preview}} estimates both
+before anything runs, and warns when the memory needed would exceed most
+of the computer's.
+\itemize{
+  \item \strong{Size of the population.} The last generations are enlarged
+    so that they can supply the families and the held-out GWAS sample
+    without families overlapping: about 8 people per generation per family
+    with \code{design_relatives: core}, 60 with \code{extended} (whose
+    aunts', uncles', cousins' and in-laws' families must not overlap
+    either), and 2.5 per held-out GWAS person. \code{extended} is
+    therefore 3 to 4 times as costly as \code{core}.
+  \item \strong{Memory.} Genomes are stored bit-packed (8 alleles per
+    byte), only the generations a design samples from are kept, and earlier
+    generations are reduced to the people who are needed once the families
+    are chosen. As a guide, with 500 + 500 CVs and two threads: 10,000 ETFD
+    families (core) take about 1 GB and 1 minute; 50,000 about 4 GB and 4
+    minutes; 100,000 about 8 GB and 8 minutes (faster with more cores).
+    10,000 families with \code{extended} relatives take about 4 GB and 5
+    minutes; 50,000 nuclear families under 1 GB and 1 minute.
+    Replicates run in parallel (\code{replicates: cores}) each need their
+    own memory.
+  \item \strong{Fewer CVs.} Halving \code{genetics: n_cv_pgs} and
+    \code{n_cv_latent} roughly halves the time of the forward simulation
+    and the size of the haplotype file. The expected values assume very
+    many CVs; with fewer, realized genetic variances fall slightly short of
+    them (about 0.1\% with 500 + 500), more so as the number falls.
+  \item \strong{Threads.} Crossovers, meiosis on the genetic map and IBD
+    are computed in parallel threads, by default one per core; set
+    \code{options(ETFD.PGS.threads = n)} to change this (for example when
+    several R sessions share a machine).
+  \item \strong{Output.} \code{output: format: csv.gz} writes compressed
+    tables (reading them with \code{data.table::fread()} needs the R.utils
+    package); \code{rds} is fastest in R. \code{output: pihat: false}
+    skips the IBD computation and \code{pihat.csv}; \code{save_haplotypes:
+    false} skips the haplotype file (then \code{\link{make_pgs}} cannot
+    be used). Whole-generation files (\code{generations_back}) hold the
+    whole population of each generation and can be large.
 }
 }
 
@@ -348,15 +428,21 @@ Balding, D. J., & Nichols, R. A. (1995). A method for quantifying differentiatio
 
 Border, R., Athanasiadis, G., Buil, A., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. \emph{Science}, 378, 754-761. \doi{10.1126/science.abo2059}
 
+Caballero, M., Seidman, D. N., Qiao, Y., Sannerud, J., Dyer, T. D., Lehman, D. M., Curran, J. E., Duggirala, R., Blangero, J., Carmi, S., & Williams, A. L. (2019). Crossover interference and sex-specific genetic maps shape identical by descent sharing in close relatives. \emph{PLoS Genetics}, 15, e1007979. \doi{10.1371/journal.pgen.1007979}
+
+Campbell, C. L., Furlotte, N. A., Eriksson, N., Hinds, D., & Auton, A. (2015). Escape from crossover interference increases with maternal age. \emph{Nature Communications}, 6, 6260. \doi{10.1038/ncomms7260}
+
 Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
-
-Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. \emph{Transactions of the Royal Society of Edinburgh}, 52, 399-433. \doi{10.1017/S0080456800012163}
-
-Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes, H. H. M., & Eaves, L. J. (2009). Modeling extended twin family data I: description of the Cascade model. \emph{Twin Research and Human Genetics}, 12, 8-18. \doi{10.1375/twin.12.1.8}
 
 Eaves, L. J., Heath, A. C., Martin, N. G., Maes, H. H., Neale, M. C., Kendler, K. S., Kirk, K. M., & Corey, L. A. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. \emph{Twin Research}, 2, 62-80. \doi{10.1375/twin.2.2.62}
 
+Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. \emph{Transactions of the Royal Society of Edinburgh}, 52, 399-433. \doi{10.1017/S0080456800012163}
+
 Halldorsson, B. V., Palsson, G., Stefansson, O. A., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. \emph{Science}, 363, eaau1043. \doi{10.1126/science.aau1043}
+
+Housworth, E. A., & Stahl, F. W. (2003). Crossover interference in humans. \emph{American Journal of Human Genetics}, 73, 188-197. \doi{10.1086/376610}
+
+Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes, H. H. M., & Eaves, L. J. (2009). Modeling extended twin family data I: description of the Cascade model. \emph{Twin Research and Human Genetics}, 12, 8-18. \doi{10.1375/twin.12.1.8}
 
 Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
 

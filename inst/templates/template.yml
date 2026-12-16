@@ -50,18 +50,18 @@ traits: [trait1, trait2]        # REQUIRED: 1 to 3 names (letters, digits, _)
 design: nuclear                 # who is sampled from the last generation:
                                 #   nuclear  = parents and their children
                                 #   etfd     = extended twin family: a twin pair (half MZ,
-                                #              half DZ), their siblings, parents,
-                                #              grandparents, aunts and uncles with their
-                                #              spouses, cousins, the twins' and siblings'
-                                #              spouses with the spouses' parents and
-                                #              siblings, and their children
+                                #              half DZ) and their siblings (the "index
+                                #              sibship"), their parents, spouses and children
                                 #   efd      = the same without twins (index sibships of 2+)
                                 #   adoption = as efd, with one adopted child in each
                                 #              family, plus the adoptee's birth parents and
                                 #              biological siblings
+design_relatives: core          # extended designs: core = the relatives above (~15 people
+                                #   per family); extended = also grandparents, aunts and
+                                #   uncles with spouses, cousins, and spouses' parents and
+                                #   siblings (~45 per family; 3-4 times the time and memory)
 # n_families: 1000              # number of sampled families (default 5000 for nuclear,
-                                #   1000 for the extended designs, which have ~45 people
-                                #   per family)
+                                #   1000 for the extended designs)
 seed: random                    # a whole number, or random (the seed used is recorded)
 
 variance:                       # generation-0 proportions, one value per trait
@@ -140,12 +140,15 @@ genetics:
   n_cv_latent: 500              # causal variants carrying A_latent, 0 to 1000
   maf_min: 0.1                  # minor allele frequencies are uniform between these
   maf_max: 0.5
+  crossover_interference: true  # extended designs: crossovers in the pedigree generations
+                                #   follow a model of crossover interference (Housworth &
+                                #   Stahl 2003; Campbell et al. 2015); false = Haldane
 
 gwas:
-  n_heldout: 20000              # unrelated people from the target generation (none of them
-                                #   closer than third cousins to the sampled families) in
-                                #   whom a GWAS is run; make_pgs(weights = "population")
-                                #   uses its estimates as PGS weights
+  n_heldout: 20000              # people from the target generation (one per sibship, not
+                                #   in or siblings of the sampled families) in whom a GWAS
+                                #   is run; make_pgs(weights = "population") uses its
+                                #   estimates as PGS weights
 
 # ----- 3. RARELY-USED SETTINGS -----------------------------------------------
 
@@ -170,8 +173,11 @@ stratification:
   cross_mating: 0.0             # proportion of matings between populations (admixture)
 
 ages:                           # ages at measurement (no deaths are modelled)
-  # index_mean: 16              # mean age of the index generation (default 16 for
-  # index_sd: 3                 #   nuclear, 40 SD 10 for the extended designs)
+  # index_generation:           # the index generation: the twins and their siblings
+  #   mean: 44                  #   (the children in the nuclear design). Defaults make
+  #   sd: 5                     #   the youngest generation in the data average ~16:
+                                #   16 (SD 3) for nuclear, 44 (SD 5) for extended designs,
+                                #   whose index children are then ~16 and parents ~73
   mother_mean: 28               # mother's mean age at a child's birth
   father_mean: 30               # father's mean age at a child's birth
   sd: 5                         # SD of parents' ages at birth
@@ -181,12 +187,17 @@ ages:                           # ages at measurement (no deaths are modelled)
 
 output:
   directory: etfd_pgs_output
-  format: csv                   # csv | rds
+  format: csv                   # csv | csv.gz (compressed) | rds
   save_haplotypes: true         # needed by make_pgs()
   pihat: true                   # extended designs: write pihat.csv, the proportion of
                                 #   the genome shared identical by descent by each pair
                                 #   of genetic relatives in a family (from simulated
                                 #   crossovers on the deCODE genetic map)
+  generations_back: 0           # write the whole population of the index generation and
+                                #   of this many generations before it
+                                #   (generation_0.csv, generation_minus1.csv, ...), linked
+                                #   to the family data by ID, Father_ID and Mother_ID
+  base_population: false        # also write the founders (base_population.csv)
   overwrite: false
 
 replicates:

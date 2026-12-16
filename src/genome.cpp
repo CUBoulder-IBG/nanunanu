@@ -1,8 +1,9 @@
 // Map-based meiosis and identity-by-descent (IBD) for the pedigree generations.
 //
-// Crossovers follow the Haldane model (no interference): on each chromosome a
-// Poisson number of crossovers with mean L/100 (L = sex-specific length in cM)
-// at uniform cM positions, and a random starting haplotype. The random numbers
+// Crossovers follow the Housworth-Stahl model of crossover interference with
+// sex- and chromosome-specific parameters (see chrom_crossovers()), or the
+// Haldane model (no interference) when no parameters are given; each gamete
+// starts on a random parental haplotype. The random numbers
 // of each gamete come from a generator keyed by (seed, child ID, parent sex),
 // so the same crossovers can be regenerated later for IBD tracking without
 // storing them: gametes_cpp()/meiosis_apply_cpp() (alleles at causal variants) and
@@ -12,7 +13,23 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
+#include <thread>
 using namespace Rcpp;
+
+// Run f(begin, end) over [0, n) split into nthreads blocks. f must not call
+// the R API.
+template <class F>
+static void parallel_for(int n, int nthreads, F f) {
+  if (nthreads <= 1 || n < 2 * nthreads) { f(0, n); return; }
+  std::vector<std::thread> th;
+  int per = (n + nthreads - 1) / nthreads;
+  for (int t = 0; t < nthreads; ++t) {
+    int b = t * per, e = std::min(n, b + per);
+    if (b >= e) break;
+    th.emplace_back(f, b, e);
+  }
+  for (auto& x : th) x.join();
+}
 
 static inline uint64_t splitmix64(uint64_t& x) {
   uint64_t z = (x += 0x9E3779B97F4A7C15ULL);
@@ -34,6 +51,32 @@ struct KeyedRng {
     do { ++k; p *= unif(); } while (p > L);
     return k - 1;
   }
+  double normal() {   // Box-Muller
+    double u1 = unif(), u2 = unif();
+    if (u1 < 1e-300) u1 = 1e-300;
+    return std::sqrt(-2.0 * std::log(u1)) * std::cos(6.283185307179586 * u2);
+  }
+  double gamma(double shape, double rate) {   // Marsaglia & Tsang (2000)
+    if (shape < 1.0) { double u = unif(); return gamma(shape + 1.0, rate) * std::pow(u < 1e-300 ? 1e-300 : u, 1.0 / shape); }
+    double d = shape - 1.0 / 3.0, c = 1.0 / std::sqrt(9.0 * d);
+    for (;;) {
+      double x = normal(), v = 1.0 + c * x;
+      if (v <= 0) continue;
+      v = v * v * v;
+      double u = unif();
+      if (u < 1.0 - 0.0331 * x * x * x * x) return d * v / rate;
+      if (std::log(u) < 0.5 * x * x + d * (1.0 - v + std::log(v))) return d * v / rate;
+    }
+  }
+};
+
+// Crossover model of one sex: chromosome lengths (cM) and, for crossover
+// interference, the Housworth-Stahl gamma model's shape nu and escape
+// proportion p per chromosome (empty: no interference, Haldane).
+struct XoModel {
+  std::vector<double> len, nu, p;
+  XoModel(NumericVector l, NumericVector n, NumericVector q)
+    : len(l.begin(), l.end()), nu(n.begin(), n.end()), p(q.begin(), q.end()) {}
 };
 
 // Crossovers of one gamete: for each chromosome, the starting haplotype
@@ -43,21 +86,51 @@ struct Gamete {
   std::vector< std::vector<double> > xo;
 };
 
-static void fill_gamete(Gamete& g, double seed, double id, int male, const std::vector<double>& len) {
+// Crossovers on one chromosome of length L Morgans.
+//  - No interference (Haldane): Poisson(L) crossovers, uniform positions.
+//  - Interference (Housworth & Stahl 2003, as in Ped-sim; parameters from
+//    Campbell et al. 2015): chiasmata of the interfering pathway form a
+//    stationary gamma renewal process with shape nu and mean spacing
+//    1 / (2 (1 - p)) Morgans; chiasmata escaping interference form a Poisson
+//    process with rate 2 p; each chiasma becomes a crossover in this gamete
+//    with probability 1/2. Stationarity is obtained with a burn-in of 3 Morgans
+//    before the start of the chromosome.
+static void chrom_crossovers(KeyedRng& r, double L, double nu, double p, std::vector<double>& out) {
+  out.clear();
+  if (nu <= 0) {
+    int n = r.poisson(L);
+    for (int i = 0; i < n; ++i) out.push_back(r.unif() * L);
+  } else {
+    double rate = 2.0 * nu * (1.0 - p);
+    double x = -3.0;
+    for (;;) {
+      x += r.gamma(nu, rate);
+      if (x >= L) break;
+      if (x >= 0 && r.unif() < 0.5) out.push_back(x);
+    }
+    if (p > 0) {
+      int n = r.poisson(p * L);
+      for (int i = 0; i < n; ++i) out.push_back(r.unif() * L);
+    }
+  }
+  if (out.size() > 1) std::sort(out.begin(), out.end());
+}
+
+static void fill_gamete(Gamete& g, double seed, double id, int male, const XoModel& m) {
   KeyedRng r(seed, id, male);
-  int nc = len.size();
+  int nc = m.len.size();
+  bool intf = (int)m.nu.size() == nc;
   g.start.resize(nc); g.xo.resize(nc);
   for (int c = 0; c < nc; ++c) {
     g.start[c] = r.unif() < 0.5 ? 0 : 1;
-    int n = r.poisson(len[c] / 100.0);
-    g.xo[c].resize(n);
-    for (int i = 0; i < n; ++i) g.xo[c][i] = r.unif() * len[c];
-    if (n > 1) std::sort(g.xo[c].begin(), g.xo[c].end());
+    double L = m.len[c] / 100.0;
+    chrom_crossovers(r, L, intf ? m.nu[c] : 0.0, intf ? m.p[c] : 0.0, g.xo[c]);
+    for (double& x : g.xo[c]) x *= 100.0;    // back to cM
   }
 }
 
-static Gamete draw_gamete(double seed, double id, int male, const std::vector<double>& len) {
-  Gamete g; fill_gamete(g, seed, id, male, len); return g;
+static Gamete draw_gamete(double seed, double id, int male, const XoModel& m) {
+  Gamete g; fill_gamete(g, seed, id, male, m); return g;
 }
 
 // Crossovers of the gametes that children with the given IDs receive from
@@ -65,9 +138,9 @@ static Gamete draw_gamete(double seed, double id, int male, const std::vector<do
 // (cM, sorted within chromosome), offsets per child x chromosome, and the
 // starting haplotype per child x chromosome.
 // [[Rcpp::export]]
-List gametes_cpp(NumericVector ids, int male, double seed, NumericVector len) {
+List gametes_cpp(NumericVector ids, int male, double seed, NumericVector len, NumericVector nu, NumericVector p) {
   int nc = ids.size(), ncr = len.size();
-  std::vector<double> L(len.begin(), len.end());
+  XoModel L(len, nu, p);
   std::vector<double> xo; xo.reserve((size_t)nc * 40);
   IntegerVector off((size_t)nc * ncr + 1), st((size_t)nc * ncr);
   Gamete g;
@@ -89,35 +162,43 @@ List gametes_cpp(NumericVector ids, int male, double seed, NumericVector len) {
 // transmitting sex's map), sorted by chromosome and position.
 // [[Rcpp::export]]
 RawMatrix meiosis_apply_cpp(RawMatrix H1, RawMatrix H2, IntegerVector parent, List gam,
-                            IntegerVector cv_chrom, NumericVector cv_cM) {
-  int nc = parent.size(), M = H1.ncol(), np = H1.nrow();
-  if (cv_chrom.size() != M || cv_cM.size() != M) stop("meiosis_apply_cpp: CV positions do not match haplotypes");
-  NumericVector xo = gam["xo"]; IntegerVector off = gam["off"], st = gam["st"];
+                            IntegerVector cv_chrom, NumericVector cv_cM, int nthreads = 1) {
+  int nc = parent.size(), M = cv_chrom.size(), np = H1.nrow();
+  if (H1.ncol() != (M + 7) / 8 || cv_cM.size() != M) stop("meiosis_apply_cpp: CV positions do not match haplotypes");
+  NumericVector xo_ = gam["xo"]; IntegerVector off_ = gam["off"], st_ = gam["st"];
   int ncr = as<int>(gam["nchrom"]);
-  RawMatrix out(nc, M);
+  RawMatrix out(nc, (M + 7) / 8);     // bit-packed, as in core.cpp
   Rbyte* o = RAW(out);
   const Rbyte* a = RAW(H1);
   const Rbyte* b = RAW(H2);
-  std::vector<int> which(nc, 0), cur(nc, 0), end(nc, 0);
-  int cur_chrom = -1;
-  for (int j = 0; j < M; ++j) {
-    int c = cv_chrom[j];
-    if (c != cur_chrom) {
-      cur_chrom = c;
-      for (int i = 0; i < nc; ++i) {
-        size_t k = (size_t)i * ncr + c;
-        which[i] = st[k]; cur[i] = off[k]; end[i] = off[k + 1];
+  const double* xo = REAL(xo_); const int* off = INTEGER(off_); const int* st = INTEGER(st_);
+  const int* par = INTEGER(parent); const int* chr = INTEGER(cv_chrom); const double* cm = REAL(cv_cM);
+  auto work = [&](int ib, int ie) {
+    int m = ie - ib;
+    std::vector<int> which(m, 0), cur(m, 0), end(m, 0);
+    int cur_chrom = -1;
+    for (int j = 0; j < M; ++j) {
+      int c = chr[j];
+      if (c != cur_chrom) {
+        cur_chrom = c;
+        for (int q = 0; q < m; ++q) {
+          size_t k = (size_t)(ib + q) * ncr + c;
+          which[q] = st[k]; cur[q] = off[k]; end[q] = off[k + 1];
+        }
+      }
+      double pos = cm[j];
+      size_t offj = (size_t)(j >> 3) * np;
+      int sh = j & 7;
+      Rbyte* oc = o + (size_t)(j >> 3) * nc;
+      for (int q = 0; q < m; ++q) {
+        while (cur[q] < end[q] && xo[cur[q]] < pos) { which[q] = 1 - which[q]; ++cur[q]; }
+        int p = par[ib + q] - 1;
+        Rbyte v = which[q] == 0 ? a[p + offj] : b[p + offj];
+        oc[ib + q] |= (Rbyte)(v & (1u << sh));
       }
     }
-    double pos = cv_cM[j];
-    size_t offj = (size_t)j * np;
-    Rbyte* oc = o + (size_t)j * nc;
-    for (int i = 0; i < nc; ++i) {
-      while (cur[i] < end[i] && xo[cur[i]] < pos) { which[i] = 1 - which[i]; ++cur[i]; }
-      int p = parent[i] - 1;
-      oc[i] = which[i] == 0 ? a[p + offj] : b[p + offj];
-    }
-  }
+  };
+  parallel_for(nc, nthreads, work);
   return out;
 }
 
@@ -194,77 +275,145 @@ static inline int label_at(const std::vector< std::pair<double, int> >& seg, siz
 NumericMatrix ibd_pairs_cpp(IntegerVector family, NumericVector ids, IntegerVector father, IntegerVector mother,
                             IntegerVector clone_of, IntegerMatrix pairs, double seed,
                             List map_mb, List map_cm_male, List map_cm_female,
-                            NumericVector len_male, NumericVector len_female) {
-  int n = ids.size(), nc = map_mb.size();
+                            NumericVector len_male, NumericVector len_female,
+                            NumericVector nu_male, NumericVector p_male, NumericVector nu_female, NumericVector p_female,
+                            int nthreads = 1) {
+  int n = ids.size(), nc = map_mb.size(), np = pairs.nrow();
   std::vector<const double*> mb(nc), cmm(nc), cmf(nc);
   std::vector<int> npt(nc);
-  std::vector<double> Lm(len_male.begin(), len_male.end()), Lf(len_female.begin(), len_female.end());
+  XoModel Lm(len_male, nu_male, p_male), Lf(len_female, nu_female, p_female);
   double genome = 0.0;
   for (int c = 0; c < nc; ++c) {
     NumericVector a = map_mb[c], b = map_cm_male[c], d = map_cm_female[c];
     mb[c] = REAL(a); cmm[c] = REAL(b); cmf[c] = REAL(d); npt[c] = a.size();
     genome += a[a.size() - 1];
   }
-  NumericMatrix out(pairs.nrow(), 4);
-  // process family by family; pairs sorted by family of their first member
-  std::vector<int> pair_order(pairs.nrow());
-  for (int i = 0; i < pairs.nrow(); ++i) pair_order[i] = i;
-  std::sort(pair_order.begin(), pair_order.end(), [&](int x, int y) { return family[pairs(x, 0)] < family[pairs(y, 0)]; });
-  size_t pp = 0;
-  int i0 = 0;
-  while (i0 < n) {
-    int fam = family[i0], i1 = i0;
-    while (i1 < n && family[i1] == fam) ++i1;
-    std::vector<Hap> hp(i1 - i0), hm(i1 - i0);
-    int founder_label = 0;
-    for (int i = i0; i < i1; ++i) {
-      int r = i - i0;
-      if (clone_of[i] >= 0) { hp[r] = hp[clone_of[i] - i0]; hm[r] = hm[clone_of[i] - i0]; continue; }
-      if (father[i] < 0) {
-        hp[r].resize(nc); for (int c = 0; c < nc; ++c) hp[r][c].push_back(std::make_pair(mb[c][npt[c] - 1], founder_label));
-        ++founder_label;
-      } else {
-        Gamete g = draw_gamete(seed, ids[i], 1, Lm);
-        hp[r] = transmit(hp[father[i] - i0], hm[father[i] - i0], g, mb, cmm, npt);
-      }
-      if (mother[i] < 0) {
-        hm[r].resize(nc); for (int c = 0; c < nc; ++c) hm[r][c].push_back(std::make_pair(mb[c][npt[c] - 1], founder_label));
-        ++founder_label;
-      } else {
-        Gamete g = draw_gamete(seed, ids[i], 0, Lf);
-        hm[r] = transmit(hp[mother[i] - i0], hm[mother[i] - i0], g, mb, cmf, npt);
-      }
+  NumericMatrix out(np, 4);
+  double* po = REAL(out);
+  const int* fam_v = INTEGER(family); const double* id_v = REAL(ids);
+  const int* fa_v = INTEGER(father); const int* mo_v = INTEGER(mother); const int* cl_v = INTEGER(clone_of);
+  const int* pr = INTEGER(pairs);
+  // families: [fstart[f], fstart[f+1]) rows; pairs sorted by family
+  std::vector<int> fstart;
+  for (int i = 0; i < n; ++i) if (i == 0 || fam_v[i] != fam_v[i - 1]) fstart.push_back(i);
+  fstart.push_back(n);
+  int nf = fstart.size() - 1;
+  std::vector<int> pair_order(np);
+  for (int i = 0; i < np; ++i) pair_order[i] = i;
+  std::sort(pair_order.begin(), pair_order.end(), [&](int x, int y) { return fam_v[pr[x]] < fam_v[pr[y]]; });
+  // first pair of each family (pairs of a family are contiguous in pair_order)
+  std::vector<int> pstart(nf + 1, np);
+  {
+    size_t q = 0;
+    for (int f = 0; f < nf; ++f) {
+      int fam = fam_v[fstart[f]];
+      while (q < pair_order.size() && fam_v[pr[pair_order[q]]] < fam) ++q;
+      pstart[f] = q;
     }
-    while (pp < pair_order.size() && family[pairs(pair_order[pp], 0)] == fam) {
-      int q = pair_order[pp];
-      int a = pairs(q, 0) - i0, b = pairs(q, 1) - i0;
-      double z[3] = {0, 0, 0};
-      for (int c = 0; c < nc; ++c) {
-        const std::vector< std::pair<double, int> >* H[4] = {&hp[a][c], &hm[a][c], &hp[b][c], &hm[b][c]};
-        std::vector<double> ends;
-        for (int h = 0; h < 4; ++h) for (auto& s : *H[h]) ends.push_back(s.first);
-        std::sort(ends.begin(), ends.end());
-        ends.erase(std::unique(ends.begin(), ends.end()), ends.end());
-        size_t k[4] = {0, 0, 0, 0};
-        double from = 0.0;
-        for (double e : ends) {
-          if (e <= from) continue;
-          double mid = 0.5 * (from + e);
-          int l[4];
-          for (int h = 0; h < 4; ++h) l[h] = label_at(*H[h], k[h], mid);
-          int st;
-          if ((l[0] == l[2] && l[1] == l[3]) || (l[0] == l[3] && l[1] == l[2])) st = 2;
-          else if (l[0] == l[2] || l[0] == l[3] || l[1] == l[2] || l[1] == l[3]) st = 1;
-          else st = 0;
-          z[st] += e - from;
-          from = e;
+  }
+  auto work = [&](int fb, int fe) {
+    for (int f = fb; f < fe; ++f) {
+      int i0 = fstart[f], i1 = fstart[f + 1], fam = fam_v[i0];
+      std::vector<Hap> hp(i1 - i0), hm(i1 - i0);
+      int founder_label = 0;
+      for (int i = i0; i < i1; ++i) {
+        int r = i - i0;
+        if (cl_v[i] >= 0) { hp[r] = hp[cl_v[i] - i0]; hm[r] = hm[cl_v[i] - i0]; continue; }
+        if (fa_v[i] < 0) {
+          hp[r].resize(nc); for (int c = 0; c < nc; ++c) hp[r][c].push_back(std::make_pair(mb[c][npt[c] - 1], founder_label));
+          ++founder_label;
+        } else {
+          Gamete g = draw_gamete(seed, id_v[i], 1, Lm);
+          hp[r] = transmit(hp[fa_v[i] - i0], hm[fa_v[i] - i0], g, mb, cmm, npt);
+        }
+        if (mo_v[i] < 0) {
+          hm[r].resize(nc); for (int c = 0; c < nc; ++c) hm[r][c].push_back(std::make_pair(mb[c][npt[c] - 1], founder_label));
+          ++founder_label;
+        } else {
+          Gamete g = draw_gamete(seed, id_v[i], 0, Lf);
+          hm[r] = transmit(hp[mo_v[i] - i0], hm[mo_v[i] - i0], g, mb, cmf, npt);
         }
       }
-      out(q, 0) = z[0] / genome; out(q, 1) = z[1] / genome; out(q, 2) = z[2] / genome;
-      out(q, 3) = out(q, 2) + 0.5 * out(q, 1);
-      ++pp;
+      for (int pp = pstart[f]; pp < np; ++pp) {
+        int q = pair_order[pp];
+        if (fam_v[pr[q]] != fam) break;
+        int a = pr[q] - i0, b = pr[q + np] - i0;
+        double z[3] = {0, 0, 0};
+        for (int c = 0; c < nc; ++c) {
+          // walk the four segment lists together (each is sorted by end)
+          const std::vector< std::pair<double, int> >* H[4] = {&hp[a][c], &hm[a][c], &hp[b][c], &hm[b][c]};
+          size_t k[4] = {0, 0, 0, 0};
+          double from = 0.0;
+          while (k[0] < H[0]->size() && k[1] < H[1]->size() && k[2] < H[2]->size() && k[3] < H[3]->size()) {
+            double e = (*H[0])[k[0]].first;
+            for (int h = 1; h < 4; ++h) e = std::min(e, (*H[h])[k[h]].first);
+            int l[4];
+            for (int h = 0; h < 4; ++h) l[h] = (*H[h])[k[h]].second;
+            int st;
+            if ((l[0] == l[2] && l[1] == l[3]) || (l[0] == l[3] && l[1] == l[2])) st = 2;
+            else if (l[0] == l[2] || l[0] == l[3] || l[1] == l[2] || l[1] == l[3]) st = 1;
+            else st = 0;
+            if (e > from) z[st] += e - from;
+            from = std::max(from, e);
+            for (int h = 0; h < 4; ++h) if ((*H[h])[k[h]].first <= e) ++k[h];
+          }
+        }
+        po[q] = z[0] / genome; po[q + np] = z[1] / genome; po[q + 2 * (size_t)np] = z[2] / genome;
+        po[q + 3 * (size_t)np] = po[q + 2 * (size_t)np] + 0.5 * po[q + np];
+      }
+    }
+  };
+  parallel_for(nf, nthreads, work);
+  return out;
+}
+
+// Pairs of genetic relatives within families, with their expected
+// relatedness (twice the kinship coefficient), from the pedigree links.
+// Rows must be sorted by family and, within family, parents before
+// children. father/mother/clone: 0-based row in the input or -1. Returns
+// 0-based rows of each pair, relatedness, and whether one is an ancestor of
+// the other (lineal).
+// [[Rcpp::export]]
+List relative_pairs_cpp(IntegerVector family, IntegerVector father, IntegerVector mother, IntegerVector clone_of) {
+  int n = family.size();
+  std::vector<int> r1, r2; std::vector<double> rel; std::vector<int> lin;
+  int i0 = 0;
+  while (i0 < n) {
+    int i1 = i0;
+    while (i1 < n && family[i1] == family[i0]) ++i1;
+    int m = i1 - i0;
+    std::vector<double> K((size_t)m * m, 0.0);
+    std::vector<char> anc((size_t)m * m, 0);   // anc[i*m + j]: j is an ancestor of i
+    for (int i = 0; i < m; ++i) {
+      int ci = clone_of[i0 + i] >= 0 ? clone_of[i0 + i] - i0 : -1;
+      if (ci >= 0 && ci < i) {
+        for (int j = 0; j < i; ++j) { K[(size_t)i * m + j] = K[(size_t)j * m + i] = K[(size_t)ci * m + j]; }
+        K[(size_t)i * m + i] = K[(size_t)ci * m + ci];
+        K[(size_t)i * m + ci] = K[(size_t)ci * m + i] = K[(size_t)ci * m + ci];
+        for (int j = 0; j < m; ++j) anc[(size_t)i * m + j] = anc[(size_t)ci * m + j];
+        continue;
+      }
+      int a = father[i0 + i] >= 0 ? father[i0 + i] - i0 : -1;
+      int b = mother[i0 + i] >= 0 ? mother[i0 + i] - i0 : -1;
+      for (int j = 0; j < i; ++j) {
+        double v = 0.5 * ((a >= 0 ? K[(size_t)a * m + j] : 0.0) + (b >= 0 ? K[(size_t)b * m + j] : 0.0));
+        K[(size_t)i * m + j] = K[(size_t)j * m + i] = v;
+      }
+      K[(size_t)i * m + i] = 0.5 * (1.0 + (a >= 0 && b >= 0 ? K[(size_t)a * m + b] : 0.0));
+      for (int p : {a, b}) if (p >= 0) {
+        anc[(size_t)i * m + p] = 1;
+        for (int j = 0; j < m; ++j) if (anc[(size_t)p * m + j]) anc[(size_t)i * m + j] = 1;
+      }
+    }
+    for (int i = 0; i < m; ++i) for (int j = i + 1; j < m; ++j) {
+      double k = K[(size_t)i * m + j];
+      if (k > 1e-9) {
+        r1.push_back(i0 + i); r2.push_back(i0 + j); rel.push_back(2.0 * k);
+        lin.push_back(anc[(size_t)i * m + j] || anc[(size_t)j * m + i]);
+      }
     }
     i0 = i1;
   }
-  return out;
+  return List::create(_["row1"] = IntegerVector(r1.begin(), r1.end()), _["row2"] = IntegerVector(r2.begin(), r2.end()),
+                      _["expected"] = NumericVector(rel.begin(), rel.end()), _["lineal"] = LogicalVector(lin.begin(), lin.end()));
 }

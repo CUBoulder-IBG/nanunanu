@@ -46,6 +46,22 @@
   gen
 }
 
+# Keep only the given rows of a generation (to free memory once the people
+# who are needed later are known). Row-indexed links (father_row, ...) into
+# this generation from other generations are not updated, so call this only
+# after they are no longer used.
+.subset_gen <- function(gen, rows) {
+  if (is.null(gen)) return(NULL)
+  n <- gen$n
+  for (f in names(gen)) {
+    x <- gen[[f]]
+    if (is.matrix(x) && nrow(x) == n) gen[[f]] <- x[rows, , drop = FALSE]
+    else if (is.atomic(x) && length(x) == n && n > 1) gen[[f]] <- x[rows]
+  }
+  gen$n <- length(rows)
+  gen
+}
+
 # Co-twins for the given rows of the index generation (twin1). mz: logical.
 .add_cotwins <- function(tgt, par, rows, mz, model, eff, ctx) {
   n <- length(rows)
@@ -150,7 +166,8 @@
 # Build the member list of every family. Returns a data frame with one row per
 # person: famid, g (generation object name), row, role, side, cotwin (ID),
 # zygosity, adopted.
-.family_members <- function(design, sel, couples, gens, matesG, kidsG, twins, adoptees) {
+.family_members <- function(design, sel, couples, gens, matesG, kidsG, twins, adoptees, relatives = "core") {
+  ext <- relatives == "extended"
   gp <- gens$gp; par <- gens$par; tgt <- gens$tgt
   kids <- sel$kids
   sib_par <- .sibships(par)
@@ -161,11 +178,20 @@
   kid_rows <- if (!is.null(kidsG$gen)) .couple_children(kidsG$counts) else list()
   kid_of_couple <- rep(NA_integer_, tgt$n)
   if (nrow(kidsG$couples)) { kid_of_couple[kidsG$couples$m] <- seq_len(nrow(kidsG$couples)); kid_of_couple[kidsG$couples$f] <- seq_len(nrow(kidsG$couples)) }
-  claimed <- lapply(gens, function(g) if (is.null(g)) logical(0) else logical(g$n))
-  is_claimed <- function(g, r) claimed[[g]][r]
-  do_claim <- function(g, r) claimed[[g]][r] <<- TRUE
-  out <- list(famid = integer(0), g = character(0), row = integer(0), role = character(0),
-              side = character(0), adopted = integer(0)); dropped <- 0L
+  # who is already in a family, per generation (separate vectors updated with
+  # <<-, which R does in place; a list or environment of vectors would be
+  # copied at every update)
+  nn <- function(g) if (is.null(gens[[g]])) 0L else gens[[g]]$n
+  cl_gp <- logical(nn("gp")); cl_par <- logical(nn("par")); cl_tgt <- logical(nn("tgt")); cl_kid <- logical(nn("kid"))
+  is_claimed <- function(g, r) switch(g, gp = cl_gp[r], par = cl_par[r], tgt = cl_tgt[r], kid = cl_kid[r])
+  do_claim <- function(g, r) switch(g, gp = cl_gp[r] <<- TRUE, par = cl_par[r] <<- TRUE,
+                                    tgt = cl_tgt[r] <<- TRUE, kid = cl_kid[r] <<- TRUE)
+  # output columns, preallocated and grown by doubling (growing them one
+  # family at a time would copy them over and over)
+  cap <- max(1000L, 64L * length(sel$fams)); nout <- 0L
+  o_famid <- integer(cap); o_g <- character(cap); o_row <- integer(cap)
+  o_role <- character(cap); o_side <- character(cap); o_adopted <- integer(cap)
+  dropped <- 0L
   # Two passes: the first only marks every family's core (blood relatives of
   # the index pair and the index sibship) as taken, so that a core member of
   # one family is never listed as, e.g., an aunt's spouse in another family;
@@ -182,23 +208,32 @@
       if (!length(rows)) return(integer(0))
     }
     do_claim(g, rows)
-    nr <- length(rows); j <- length(out$row)
-    out$famid[j + seq_len(nr)] <<- f; out$g[j + seq_len(nr)] <<- g; out$row[j + seq_len(nr)] <<- rows
-    out$role[j + seq_len(nr)] <<- role; out$side[j + seq_len(nr)] <<- side; out$adopted[j + seq_len(nr)] <<- adopted
+    nr <- length(rows)
+    if (nout + nr > cap) {
+      cap <<- 2L * (nout + nr)
+      length(o_famid) <<- cap; length(o_g) <<- cap; length(o_row) <<- cap
+      length(o_role) <<- cap; length(o_side) <<- cap; length(o_adopted) <<- cap
+    }
+    k <- nout + seq_len(nr)
+    o_famid[k] <<- f; o_g[k] <<- g; o_row[k] <<- rows
+    o_role[k] <<- role; o_side[k] <<- side; o_adopted[k] <<- adopted
+    nout <<- nout + nr
     rows
   }
   for (pass in 1:2) for (f in seq_along(sel$fams)) {
     c <- sel$fams[[f]]$couple
     pf <- couples$m[c]; pm <- couples$f[c]
     # grandparents
-    add(f, "gp", par$father_row[pf], "grandfather", "paternal", core = TRUE)
-    add(f, "gp", par$mother_row[pf], "grandmother", "paternal", core = TRUE)
-    add(f, "gp", par$father_row[pm], "grandfather", "maternal", core = TRUE)
-    add(f, "gp", par$mother_row[pm], "grandmother", "maternal", core = TRUE)
+    if (ext) {
+      add(f, "gp", par$father_row[pf], "grandfather", "paternal", core = TRUE)
+      add(f, "gp", par$mother_row[pf], "grandmother", "paternal", core = TRUE)
+      add(f, "gp", par$father_row[pm], "grandfather", "maternal", core = TRUE)
+      add(f, "gp", par$mother_row[pm], "grandmother", "maternal", core = TRUE)
+    }
     # parents (rearing parents in the adoption design)
     add(f, "par", pf, "father", core = TRUE); add(f, "par", pm, "mother", core = TRUE)
     # aunts and uncles, their spouses and children (cousins)
-    for (sd in c("paternal", "maternal")) {
+    if (ext) for (sd in c("paternal", "maternal")) {
       p0 <- if (sd == "paternal") pf else pm
       au <- setdiff(sib_par[[p0]], p0)
       add(f, "par", au, "aunt_uncle", sd, core = TRUE)
@@ -226,7 +261,7 @@
       sp <- spouse_tgt[i]
       if (!is.na(sp)) {
         got <- add(f, "tgt", sp, "index_spouse")
-        if (length(got)) {
+        if (length(got) && ext) {
           add(f, "par", tgt$father_row[sp], "spouse_father")
           add(f, "par", tgt$mother_row[sp], "spouse_mother")
           add(f, "tgt", setdiff(sib_tgt[[sp]], sp), "spouse_sibling")
@@ -236,7 +271,9 @@
       if (!is.na(kc)) add(f, "kid", kid_rows[[kc]], "index_child")
     }
   }
-  mem <- as.data.frame(out, stringsAsFactors = FALSE)
+  k <- seq_len(nout)
+  mem <- data.frame(famid = o_famid[k], g = o_g[k], row = o_row[k], role = o_role[k], side = o_side[k],
+                    adopted = o_adopted[k], stringsAsFactors = FALSE)
   attr(mem, "dropped") <- dropped
   mem
 }
@@ -278,9 +315,9 @@
   diffp <- function(m) stats::rnorm(m, ages$father_mean - ages$mother_mean, 3)
   # anchor
   idx <- which(d$role == "index" & d$adopted == 0)
-  if (!length(idx)) idx <- which(d$role %in% c("index", "offspring"))
+  if (!length(idx)) idx <- which(d$role %in% "index")
   anc <- idx[!duplicated(d$Famid[idx])]
-  age[anc] <- pmax(0, stats::rnorm(length(anc), ages$index_mean, ages$index_sd))
+  age[anc] <- pmax(0, stats::rnorm(length(anc), ages$index_generation$mean, ages$index_generation$sd))
   mo <- rowof(d$Famid, d$Mother_ID); fa <- rowof(d$Famid, d$Father_ID)
   rmo <- rowof(d$Famid, d$Rearing_Mother_ID)
   sp <- rowof(d$Famid, d$Spouse_ID)
@@ -306,7 +343,7 @@
     if (sum(!is.na(age)) == before) break
   }
   # anyone still unanchored (e.g. a founder with no anchored relative)
-  i <- which(is.na(age)); age[i] <- pmax(0, stats::rnorm(length(i), ages$index_mean + ages$mother_mean * (-d$generation[i]), ages$index_sd))
+  i <- which(is.na(age)); age[i] <- pmax(0, stats::rnorm(length(i), ages$index_generation$mean + ages$mother_mean * (-d$generation[i]), ages$index_generation$sd))
   round(age, 1)
 }
 
@@ -314,44 +351,15 @@
 # the family members (people outside the family count as unrelated founders),
 # and the list of pairs of genetic relatives with their relationship.
 .relative_pairs <- function(d) {
-  out <- list()
-  for (fam in split(seq_len(nrow(d)), d$Famid)) {
-    n <- length(fam)
-    gen <- d$generation[fam]
-    o <- fam[order(gen)]
-    ids <- d$ID[o]
-    fi <- match(d$Father_ID[o], ids); mi <- match(d$Mother_ID[o], ids)
-    ci <- if (!is.null(d$Cotwin_ID)) match(d$Cotwin_ID[o], ids) else rep(NA, n)
-    zy <- if (!is.null(d$zygosity)) d$zygosity[o] else rep("", n)
-    K <- matrix(0, n, n)
-    anc <- vector("list", n)
-    for (i in seq_len(n)) {
-      if (!is.na(ci[i]) && ci[i] < i && zy[i] == "MZ") {
-        K[i, ] <- K[ci[i], ]; K[, i] <- K[, ci[i]]; K[i, i] <- K[ci[i], ci[i]]; K[i, ci[i]] <- K[ci[i], ci[i]]
-        K[ci[i], i] <- K[i, ci[i]]; anc[i] <- anc[ci[i]]
-        next
-      }
-      a <- fi[i]; b <- mi[i]
-      if (i > 1) {
-        js <- seq_len(i - 1)
-        v <- 0.5 * ((if (!is.na(a)) K[a, js] else 0) + (if (!is.na(b)) K[b, js] else 0))
-        K[i, js] <- v; K[js, i] <- v
-      }
-      K[i, i] <- 0.5 * (1 + (if (!is.na(a) && !is.na(b)) K[a, b] else 0))
-      # (anc[i] <- list(...), not anc[[i]] <- ..., which would delete the element when it is NULL)
-      anc[i] <- list(unique(c(if (!is.na(a)) c(a, anc[[a]]), if (!is.na(b)) c(b, anc[[b]]))))
-    }
-    ij <- which(upper.tri(K) & K > 1e-9, arr.ind = TRUE)
-    if (!nrow(ij)) next
-    i <- ij[, 1]; j <- ij[, 2]
-    r <- 2 * K[ij]
-    dg <- abs(gen[match(o[i], fam)] - gen[match(o[j], fam)])
-    lineal <- mapply(function(a, b) a %in% anc[[b]] || b %in% anc[[a]], i, j)
-    out[[length(out) + 1]] <- data.frame(row1 = o[i], row2 = o[j], expected = r, gdiff = dg, lineal = lineal,
-                                         mz = zy[i] == "MZ" & !is.na(ci[i]) & ci[i] == j | zy[j] == "MZ" & !is.na(ci[j]) & ci[j] == i)
-  }
-  p <- do.call(rbind, out)
-  if (is.null(p)) return(NULL)
+  # d must be sorted by family and generation (parents before children)
+  key <- paste(d$Famid, d$ID)
+  rw <- function(ids) { r <- match(paste(d$Famid, ids), key); ifelse(is.na(r), -1L, r - 1L) }
+  clone <- if (!is.null(d$Cotwin_ID)) ifelse(d$zygosity == "MZ", rw(d$Cotwin_ID), -1L) else rep(-1L, nrow(d))
+  clone[clone >= seq_len(nrow(d)) - 1L] <- -1L          # only the second twin copies the first
+  r <- relative_pairs_cpp(as.integer(d$Famid), as.integer(rw(d$Father_ID)), as.integer(rw(d$Mother_ID)), as.integer(clone))
+  if (!length(r$row1)) return(NULL)
+  p <- data.frame(row1 = r$row1 + 1L, row2 = r$row2 + 1L, expected = r$expected,
+                  gdiff = abs(d$generation[r$row1 + 1L] - d$generation[r$row2 + 1L]), lineal = r$lineal)
   p$relationship <- .relationship_label(p)
   p
 }
@@ -385,6 +393,7 @@
   if (length(sel$fams) < nf)
     logl <- c(logl, sprintf("WARNING: only %d non-overlapping families could be formed (requested %d); enlarge population: size",
                             length(sel$fams), nf))
+  .memtrace("choose_index")
   kids <- sel$kids
   tgt$rear_father <- tgt$father; tgt$rear_mother <- tgt$mother
   tgt$tag <- integer(tgt$n)
@@ -419,7 +428,7 @@
   couple_of_par[couples$m] <- seq_len(nrow(couples)); couple_of_par[couples$f] <- seq_len(nrow(couples))
   index_rows <- c(unlist(kids[famc]), twins$row2, adoptees$row)
   blood <- index_rows
-  for (c in famc) for (p0 in c(couples$m[c], couples$f[c])) for (a in setdiff(sib_par[[p0]], p0)) {
+  if (spec$design_relatives == "extended") for (c in famc) for (p0 in c(couples$m[c], couples$f[c])) for (a in setdiff(sib_par[[p0]], p0)) {
     cc <- couple_of_par[a]; if (!is.na(cc)) blood <- c(blood, kids[[cc]])
   }
   tgt$tag[unique(blood)] <- -1L     # sampled people may not marry one another
@@ -429,15 +438,17 @@
   matesG <- .mate(tgt, model, model$R * model$rscale[length(model$rscale)], cm)
   logl <- c(logl, sprintf("index generation: N = %d (including co-twins), couples = %d, max mating deviation = %.5f",
                           tgt$n, matesG$stats["n_couples"], matesG$stats["max_dev"]))
+  .memtrace("mating G")
   kidsG <- .index_children(tgt, matesG$couples, index_rows, model, eff, ctx)
   gens <- list(ggp = ggp, gp = gp, par = par, tgt = tgt, kid = kidsG$gen)
 
-  mem <- .family_members(design, sel, couples, gens, matesG$couples, kidsG, twins, adoptees)
+  mem <- .family_members(design, sel, couples, gens, matesG$couples, kidsG, twins, adoptees, spec$design_relatives)
   logl <- c(logl, sprintf("families: %d; people: %d; relatives left out because they already belong to another family: %d",
                           length(sel$fams), nrow(mem), attr(mem, "dropped")))
   sid <- function(gen, cp) { s <- integer(gen$n); if (!is.null(cp) && nrow(cp)) { s[cp$m] <- gen$id[cp$f]; s[cp$f] <- gen$id[cp$m] }; s }
   spouse_ids <- list(gp = sid(gp, couples_gp), par = sid(par, couples), tgt = sid(tgt, matesG$couples),
                      kid = if (!is.null(kidsG$gen)) integer(kidsG$gen$n))
+  .memtrace("family members")
   d <- .member_rows(mem, gens, model, spouse_ids)
   d$Cotwin_ID <- 0; d$zygosity <- ""
   if (nrow(twins)) {
@@ -454,11 +465,23 @@
                             sum(unborn), paste(sprintf("%s %d", names(table(d$role[unborn])), table(d$role[unborn])), collapse = ", ")))
     d <- d[!unborn, ]
   }
+  d$age <- pmax(d$age, 0)
   first <- c("Famid", "ID", "Father_ID", "Mother_ID", "Rearing_Father_ID", "Rearing_Mother_ID", "Spouse_ID",
              "Cotwin_ID", "zygosity", "role", "side", "generation", "age", "male", "adopted")
   d <- d[, c(first, setdiff(names(d), first))]
   if (design != "adoption") d$Rearing_Father_ID <- d$Rearing_Mother_ID <- d$adopted <- NULL
   if (design != "etfd") d$Cotwin_ID <- d$zygosity <- NULL
+
+  .memtrace("member rows")
+  # free the people of earlier generations who are no longer needed: keep
+  # family members and their parents (for haplotypic PGS)
+  keep_ids <- unique(c(d$ID, d$Father_ID, d$Mother_ID))
+  ggp <- .subset_gen(ggp, which(ggp$id %in% keep_ids))
+  gp <- .subset_gen(gp, which(gp$id %in% keep_ids))
+  par <- .subset_gen(par, which(par$id %in% keep_ids))
+  gens <- NULL; sel <- NULL; mem <- NULL; spouse_ids <- NULL
+  invisible(gc())
+  .memtrace("freed earlier generations")
 
   # pihat for pairs of genetic relatives
   pihat <- NULL
@@ -479,21 +502,22 @@
     }
   }
 
-  # held-out GWAS sample: unrelated people of the index generation outside the
-  # families (no shared parents or grandparents with anyone in a family)
+  .memtrace("pihat")
+  # held-out GWAS sample: people of the index generation outside the families
+  # who are not siblings of anyone in a family (one per sibship). More
+  # distant relatives (cousins) of family members may be included, as in a
+  # real GWAS drawn from the same population.
   in_fam <- d$ID[d$generation == 0]
   trow <- match(in_fam, tgt$id); trow <- trow[!is.na(trow)]
-  used_gp <- unique(c(tgt$gp[trow, ])); used_gp <- used_gp[used_gp > 0]
   used_par <- unique(c(tgt$father[trow], tgt$mother[trow]))
-  cand <- which(!(tgt$father %in% used_par) & !(tgt$mother %in% used_par) &
-                  !(tgt$gp[, 1] %in% used_gp) & !(tgt$gp[, 2] %in% used_gp) &
-                  !(tgt$gp[, 3] %in% used_gp) & !(tgt$gp[, 4] %in% used_gp) & !(tgt$id %in% d$ID))
+  cand <- which(!(tgt$father %in% used_par) & !(tgt$mother %in% used_par) & !(tgt$id %in% d$ID))
   cand <- cand[!duplicated(paste(tgt$father[cand], tgt$mother[cand]))]
   nh <- spec$gwas$n_heldout
   ho <- if (length(cand) <= nh) cand else sample(cand, nh)
   if (length(ho) < nh) logl <- c(logl, sprintf("WARNING: only %d held-out GWAS individuals were available (requested %d)", length(ho), nh))
   gw <- .gwas(tgt, ho, model, eff)
 
+  .memtrace("gwas")
   # haplotype bundle: family members and their parents
   rows_of <- function(gen, ids) { if (is.null(gen)) integer(0) else { r <- match(ids, gen$id); r[!is.na(r)] } }
   ids_all <- unique(c(d$ID, d$Father_ID, d$Mother_ID))
@@ -502,14 +526,9 @@
   idx <- d$role == "index"
   hb <- .bundle(people, calib_ids = d$ID[idx], calib_Y = as.matrix(d[idx, paste0("Y_", model$traits), drop = FALSE]),
                 score_ids = d$ID, eff, model)
-  # expected (Cascade-type algebra) and realized covariances between relatives
-  rel <- tryCatch({
-    ex <- .expected_relatives(model, design = design)
-    re <- .realized_relatives(d)
-    if (design != "etfd") ex <- ex[!grepl("MZ|DZ", ex$relationship), ]   # no twins sampled
-    r <- merge(ex, re, by = c("relationship", "trait1", "trait2"), all.x = TRUE, sort = FALSE)
-    r[order(match(r$relationship, unique(ex$relationship))), ]
-  }, error = function(e) NULL)
+  .memtrace("hap bundle")
+  rel <- .relatives_table(model, d)
   list(data = data.table::as.data.table(d), gw = gw, hb = hb, pihat = pihat, logl = logl,
+       tgt = if (spec$output$generations_back > 0) tgt, matesG = matesG$couples,
        heldout = length(ho), relatives = rel)
 }

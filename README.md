@@ -6,15 +6,20 @@ population stratification. It combines GeneEvolve-ETFD (extended twin-family
 pedigrees) with the multivariate SEM-PGS simulation (a PGS part and a latent part
 of the genetic value; transmitted and non-transmitted haplotypic PGS).
 
-**Status (version 0.2.0, stage 2 of 4).** The core engine, `preview()`, the
+**Status (version 0.2.1, stage 2 of 4).** The core engine, `preview()`, the
 held-out GWAS and `make_pgs()` (stage 1), and the sampling designs (stage 2):
 nuclear families, extended twin families (ETFD), extended families without
-twins (EFD) and adoption families, with sibling (S), twin (TW) and MZ
-environments, ages, pihat from crossovers on a real genetic map, expected and
-realized covariances between all kinds of relatives, and `to_wide()` /
-`merge_designs()`. Dominance, epistasis, sex and age effects, binary traits,
-selective placement, presets and plots follow in stages 3 and 4. See
-`DESIGN.md`.
+twins (EFD) and adoption families, with `design_relatives: core` (index
+sibship, parents, spouses, children; the default) or `extended` (adding
+grandparents, aunts and uncles, cousins and in-laws); sibling (S), twin (TW)
+and MZ environments; ages; IBD and pihat from crossovers with interference on
+a real genetic map; expected and realized covariances between all kinds of
+relatives; whole-generation output files; and `to_wide()` / `merge_designs()`.
+Runs of 100,000 extended twin families (core relatives, 500 + 500 causal variants)
+need about 8 GB of memory (see
+`?ETFD.PGS`, section "Computational efficiency"). Dominance, epistasis, sex
+and age effects, binary traits, selective placement, presets and plots follow
+in stages 3 and 4. See `DESIGN.md`.
 
 ## Install
 
@@ -95,8 +100,9 @@ row in words, and `?ETFD.PGS` in R has a fuller glossary.
 | File | Contents |
 |---|---|
 | `data.csv` | One row per person: IDs (`Famid`, `ID`, `Father_ID`, `Mother_ID`, `Spouse_ID`; `Cotwin_ID`/`zygosity` and rearing parents where relevant), role, side, generation, age, sex, (population, ancestry), `Y_<trait>`, every true component (`Apgs_`, `Alat_`, `F_`, `S_`, `TW_`, `MZ_`, `E_`, `P_`), mating (`MP_`) and parenting (`PP_`) phenotypes, and the specified PGS (`dPGS_`, `PGS_Tp_`, `PGS_Tm_`, `PGS_NTp_`, `PGS_NTm_`) |
-| `pihat.csv` | Extended designs: each pair of genetic relatives in a family, with expected relatedness and realized IBD0/IBD1/IBD2/pihat |
-| `relatives_cov.csv` | Extended designs: expected (algebra) and realized covariance of the traits for every kind of relative pair |
+| `pihat.csv` | Extended designs: each pair of genetic relatives in a family, with expected relatedness and realized IBD0, IBD1, `pihat_D` (= IBD2, the dominance relationship) and `pihat` |
+| `relatives_cov.csv` | Expected (algebra) and realized covariance of the traits for every kind of relative pair; the same rows for every design |
+| `generation_0.csv`, `generation_minus1.csv`, ... | Optional (`output: generations_back`): the whole population of the index generation and of earlier generations, linked to the family data by ID |
 | `pgs_truth.csv` | True SEM-PGS parameters of the specified PGS: expected (analytic) and realized in the sampled families, input values and assumption checks, with a plain-language `description` of each row |
 | `generation_summary.csv` | Means, variances and covariances of all components each generation; target and realized cross-mate correlations |
 | `gwas_sumstats.csv` | Held-out GWAS of each trait on each PGS causal variant (and ancestry-adjusted, with stratification) |
@@ -120,9 +126,12 @@ comparison with the 2024 multivariate SEM-PGS expectation recursion.
 - Balding, D. J., & Nichols, R. A. (1995). A method for quantifying differentiation between populations at multi-allelic loci and its implications for investigating identity and paternity. *Genetica*, 96, 3–12. https://doi.org/10.1007/BF01441146
 - Border, R., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. *Science*, 378, 754–761. https://doi.org/10.1126/science.abo2059
 - Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. *Genetical Research*, 36, 133–145. https://doi.org/10.1017/S0016672300019765
+- Caballero, M., et al. (2019). Crossover interference and sex-specific genetic maps shape identical by descent sharing in close relatives. *PLoS Genetics*, 15, e1007979. https://doi.org/10.1371/journal.pgen.1007979
+- Campbell, C. L., et al. (2015). Escape from crossover interference increases with maternal age. *Nature Communications*, 6, 6260. https://doi.org/10.1038/ncomms7260
 - Eaves, L. J., et al. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. *Twin Research*, 2, 62–80. https://doi.org/10.1375/twin.2.2.62
 - Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. *Transactions of the Royal Society of Edinburgh*, 52, 399–433. https://doi.org/10.1017/S0080456800012163
 - Halldorsson, B. V., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. *Science*, 363, eaau1043. https://doi.org/10.1126/science.aau1043
+- Housworth, E. A., & Stahl, F. W. (2003). Crossover interference in humans. *American Journal of Human Genetics*, 73, 188–197. https://doi.org/10.1086/376610
 - Keller, M. C., et al. (2009). Modeling extended twin family data I: description of the Cascade model. *Twin Research and Human Genetics*, 12, 8–18. https://doi.org/10.1375/twin.12.1.8
 - Kim, Y., Balbona, J. V., & Keller, M. C. (2021). Bias and precision of parameter estimates from models using polygenic scores to estimate environmental and genetic parental influences. *Behavior Genetics*, 51, 279–288. https://doi.org/10.1007/s10519-020-10033-9
 - Kong, A., et al. (2018). The nature of nurture: effects of parental genotypes. *Science*, 359, 424–428. https://doi.org/10.1126/science.aan6877
