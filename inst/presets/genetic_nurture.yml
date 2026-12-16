@@ -1,0 +1,30 @@
+# =============================================================================
+# ETFD.PGS preset: genetic_nurture
+# =============================================================================
+# Genetic nurture only: vertical transmission without assortative mating
+#
+# Reference: Kong et al. (2018), doi:10.1126/science.aan6877
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Genetic nurture only: vertical transmission without assortative mating"
+description: >
+  Parents' traits shape their children's family environment (f = 0.2 from each
+  parent), and mating is random. The parents' non-transmitted alleles then
+  predict the child's trait only through the family environment ("genetic
+  nurture", Kong et al., 2018): thetaNT equals the path through w, and the
+  spouses' PGS stay uncorrelated (gt = 0). Useful to see what a non-
+  transmitted-PGS effect looks like when assortative mating cannot contribute
+  to it.
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.15], A_latent: [0.35]}
+vt: {f: 0.2}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: genetic_nurture_output}

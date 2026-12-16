@@ -1,0 +1,28 @@
+# =============================================================================
+# ETFD.PGS preset: admixture
+# =============================================================================
+# Admixture: two populations mixing
+#
+# Reference: Balding & Nichols (1995)
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Admixture: two populations mixing"
+description: >
+  As the stratification preset, but 30% of couples join the two populations in
+  every generation, so ancestry becomes a continuous proportion (column
+  ancestry_pop1) that varies among people and is shared within families.
+  Ancestry-adjusted GWAS (beta_adj in gwas_sumstats.csv) remove most of the
+  bias that admixture causes in the unadjusted estimates.
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.2], A_latent: [0.3]}
+stratification: {enabled: true, proportion_pop1: 0.5, fst: 0.02, env_difference: [0.3], cross_mating: 0.3}
+population: {size: 20000, generations: 10}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: admixture_output}

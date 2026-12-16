@@ -1,0 +1,30 @@
+# =============================================================================
+# ETFD.PGS preset: classical_baseline
+# =============================================================================
+# Classical baseline: random mating, no vertical transmission
+#
+# Reference: Fisher (1918), doi:10.1017/S0080456800012163
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Classical baseline: random mating, no vertical transmission"
+description: >
+  The reference point for everything else: an additive genetic trait
+  (heritability 0.5, a fifth of it captured by the PGS) with random mating and
+  no parental influence. Relatives resemble each other only through shared
+  genes, so parent-offspring and sibling correlations are both half the
+  heritability, the PGS has no association with the parents' non-transmitted
+  alleles (thetaNT = 0), and the variances stay at 1 in every generation.
+  Compare any other preset with this one to see what assortative mating or
+  vertical transmission add.
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.1], A_latent: [0.4]}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: classical_baseline_output}

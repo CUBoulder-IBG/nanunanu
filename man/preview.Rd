@@ -4,7 +4,7 @@
 \alias{preview}
 \title{Preview what a settings file implies, without simulating}
 \usage{
-preview(spec, override = NULL, print = TRUE)
+preview(spec, override = NULL, print = TRUE, plot = FALSE)
 }
 \arguments{
 \item{spec}{The path of a YAML settings file, or a specification already
@@ -14,6 +14,11 @@ checked by \code{\link{read_spec}}.}
 like the file, for example \code{list(mating = list(r = 0.3))}.}
 
 \item{print}{Print the report (default \code{TRUE}).}
+
+\item{plot}{Also plot the expected trajectory: the variance of each trait (VY), the
+additive genetic variance (VA), the family-environment variance (VF) and
+the covariance of A and F over the generations (see
+\code{\link{plot.etfd_sim}} for the realized values after a run).}
 }
 \value{
 Invisibly, an object of class \code{etfd_preview} holding the

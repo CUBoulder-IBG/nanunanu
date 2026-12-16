@@ -1,0 +1,31 @@
+# =============================================================================
+# ETFD.PGS preset: am_only
+# =============================================================================
+# Assortative mating only
+#
+# Reference: Fisher (1918); Balbona, Kim & Keller (2021)
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Assortative mating only"
+description: >
+  Primary phenotypic assortative mating (spouse correlation 0.4) with no
+  vertical transmission. Spouses' genetic values become correlated, which
+  builds up gametic-phase disequilibrium: the additive genetic variance, the
+  heritability and the correlation between a person's two haplotypic PGS (gc)
+  grow for several generations and then settle (preview() shows the
+  trajectory). The non-transmitted PGS predicts the child's trait (thetaNT >
+  0) only because it is correlated with the transmitted one: a signal that is
+  easily mistaken for genetic nurture.
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.15], A_latent: [0.35]}
+mating: {r: 0.4}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: am_only_output}

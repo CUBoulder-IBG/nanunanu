@@ -1,0 +1,29 @@
+# =============================================================================
+# ETFD.PGS preset: dominance_epistasis
+# =============================================================================
+# Dominance and additive-by-additive epistasis
+#
+# Reference: Fisher (1918); Cockerham (1954), doi:10.1093/genetics/39.6.859
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Dominance and additive-by-additive epistasis"
+description: >
+  A trait with non-additive genetic variance: dominance (0.15) and additive-
+  by-additive epistasis (0.10) besides additive variance (0.35). MZ twins
+  share all of it, DZ twins and siblings a quarter of the dominance and a
+  quarter of the epistasis, parents and children none of the dominance; so the
+  MZ correlation is more than twice the DZ correlation. pihat.csv gives each
+  pair's realized dominance relationship (pihat_D) and additive-by-additive
+  relationship (pihat_AA).
+traits: [trait]
+design: etfd
+n_families: 2000
+variance: {A_pgs: [0.1], A_latent: [0.25], D: [0.15], AA: [0.10]}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: dominance_epistasis_output}

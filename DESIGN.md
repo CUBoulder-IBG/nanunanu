@@ -299,6 +299,28 @@ generations.
   feature): 300 cells, 3 with |z| > 3 (largest 3.4), sd(z) 1.18 (10
   replicates, so t with 9 df: sd about 1.13 expected).
 
+## Stage 4 (Dec 2026, version 0.4.0)
+
+* Presets: 22 files in inst/presets (list_presets(), use_preset()). Each has
+  `title` and `description` keys (shown by preview()), a header with the
+  reference, and only the settings that matter, commented (not the whole
+  template, which write_template() gives). Sizes run in 6 to 35 seconds.
+  Added at the user's request: trio_quad (nuclear, index_sibship {min: 1,
+  max: 2}, parents ~45) and trio_quad_avuncular (efd with
+  design_relatives: [aunts_uncles, cousins]); also split sex_limitation /
+  age_moderation and added etfd_age.
+* New settings: `design_relatives` can be a list of groups (grandparents,
+  aunts_uncles, cousins, index_spouses, index_children, spouse_family);
+  `index_sibship: {min, max}` for nuclear and efd.
+* pihat: unsampled linking ancestors (e.g. grandparents when aunts are
+  sampled without them) enter the IBD pedigree as founders, so avuncular and
+  cousin pairs get realized pihat.
+* Helpers: build_pedigree() (ancestors and collateral relatives from the
+  generation files; overlap = merge | drop | first), add_pgs(), add_pihat(),
+  check_sim() (z-scores pooled over replicates; needs >= 3 replicates).
+* Plots: plot(sim, type = trajectory | relatives | pgs_truth | age | mating),
+  base graphics; preview(spec, plot = TRUE).
+
 ## GWAS and PGS
 
 * `A_pgs` sets the quality of the study's PGS (its R-squared in generation 0);

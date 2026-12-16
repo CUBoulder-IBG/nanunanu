@@ -1,0 +1,34 @@
+# =============================================================================
+# ETFD.PGS preset: cascade_etfd
+# =============================================================================
+# Extended twin-family (Cascade) design
+#
+# Reference: Keller et al. (2009); Eaves et al. (1999),
+# doi:10.1375/twin.2.2.62
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Extended twin-family (Cascade) design"
+description: >
+  The extended twin-family design of the Cascade model (Keller et al., 2009):
+  twins with their parents, siblings, spouses and children, and, with
+  design_relatives: extended, their grandparents, aunts and uncles, cousins
+  and in-laws. With phenotypic assortative mating (0.3), vertical transmission
+  (0.15), a sibling environment and a twin environment, every source of family
+  resemblance in the Cascade model is present, and relatives_cov.csv gives
+  each pair's expected covariance (equal to the Cascade expectations at
+  equilibrium). to_wide() gives one row per family for twin-family software.
+traits: [trait]
+design: etfd
+design_relatives: extended
+n_families: 1000
+variance: {A_pgs: [0.1], A_latent: [0.4], S: [0.1], TW: [0.05]}
+mating: {r: 0.3}
+vt: {f: 0.15}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: cascade_etfd_output}

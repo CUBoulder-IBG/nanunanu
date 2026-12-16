@@ -149,11 +149,11 @@
 # Choose index couples (rows of 'couples' in generation G-1) whose blood
 # cores do not overlap. Returns, per family, the index couple, the birth
 # couple (adoption) and the core rows.
-.choose_index <- function(design, par, gp, couples, counts, nf) {
+.choose_index <- function(design, par, gp, couples, counts, nf, sib_min = NULL, sib_max = NULL) {
   kids <- .couple_children(counts)
   sib_par <- .sibships(par)                 # siblings of each G-1 person (incl. self)
   claimed_gp <- logical(gp$n); claimed_par <- logical(par$n)
-  ok_count <- switch(design, etfd = counts >= 1, efd = counts >= 2, adoption = rep(TRUE, length(counts)))
+  ok_count <- switch(design, etfd = counts >= 1, efd = counts >= (sib_min %||% 2), adoption = rep(TRUE, length(counts)))
   cand <- sample(which(ok_count))
   birth_cand <- if (design == "adoption") sample(which(counts >= 1)) else integer(0)
   bi <- 1
@@ -174,7 +174,9 @@
       b <- birth_cand[bi]; bi <- bi + 1
       claimed_par[c(couples$m[b], couples$f[b])] <- TRUE
     } else claim(c)
-    fams[[length(fams) + 1]] <- list(couple = c, birth = b)
+    ix <- NULL
+    if (design == "efd" && !is.null(sib_max) && length(kids[[c]]) > sib_max) ix <- kids[[c]][sort(sample.int(length(kids[[c]]), sib_max))]
+    fams[[length(fams) + 1]] <- list(couple = c, birth = b, index = ix)
   }
   list(fams = fams, kids = kids)
 }
@@ -195,7 +197,8 @@
 # person: famid, g (generation object name), row, role, side, cotwin (ID),
 # zygosity, adopted.
 .family_members <- function(design, sel, couples, gens, matesG, kidsG, twins, adoptees, relatives = "core") {
-  ext <- relatives == "extended"
+  grp <- .rel_groups(relatives)
+  has <- function(g) g %in% grp
   gp <- gens$gp; par <- gens$par; tgt <- gens$tgt
   kids <- sel$kids
   sib_par <- .sibships(par)
@@ -252,7 +255,7 @@
     c <- sel$fams[[f]]$couple
     pf <- couples$m[c]; pm <- couples$f[c]
     # grandparents
-    if (ext) {
+    if (has("grandparents")) {
       add(f, "gp", par$father_row[pf], "grandfather", "paternal", core = TRUE)
       add(f, "gp", par$mother_row[pf], "grandmother", "paternal", core = TRUE)
       add(f, "gp", par$father_row[pm], "grandfather", "maternal", core = TRUE)
@@ -261,7 +264,7 @@
     # parents (rearing parents in the adoption design)
     add(f, "par", pf, "father", core = TRUE); add(f, "par", pm, "mother", core = TRUE)
     # aunts and uncles, their spouses and children (cousins)
-    if (ext) for (sd in c("paternal", "maternal")) {
+    if (has("aunts_uncles")) for (sd in c("paternal", "maternal")) {
       p0 <- if (sd == "paternal") pf else pm
       au <- setdiff(sib_par[[p0]], p0)
       add(f, "par", au, "aunt_uncle", sd, core = TRUE)
@@ -269,11 +272,11 @@
         sp <- spouse_par[a]
         add(f, "par", sp, "aunt_uncle_spouse", sd)
         cc <- couple_of_par[a]
-        if (!is.na(cc)) add(f, "tgt", kids[[cc]], "cousin", sd)
+        if (!is.na(cc) && has("cousins")) add(f, "tgt", kids[[cc]], "cousin", sd)
       }
     }
-    # index sibship
-    idx <- kids[[c]]
+    # index sibship (all the couple's children, or the sampled ones)
+    idx <- sel$fams[[f]]$index %||% kids[[c]]
     if (design == "etfd") idx <- c(idx, twins$row2[twins$famid == f])
     adopted_row <- if (design == "adoption") adoptees$row[adoptees$famid == f] else integer(0)
     add(f, "tgt", idx, "index", core = TRUE)
@@ -287,16 +290,16 @@
     # spouses of the index sibship, their parents and siblings; index children
     for (i in c(idx, adopted_row)) {
       sp <- spouse_tgt[i]
-      if (!is.na(sp)) {
+      if (!is.na(sp) && has("index_spouses")) {
         got <- add(f, "tgt", sp, "index_spouse")
-        if (length(got) && ext) {
+        if (length(got) && has("spouse_family")) {
           add(f, "par", tgt$father_row[sp], "spouse_father")
           add(f, "par", tgt$mother_row[sp], "spouse_mother")
           add(f, "tgt", setdiff(sib_tgt[[sp]], sp), "spouse_sibling")
         }
       }
       kc <- kid_of_couple[i]
-      if (!is.na(kc)) add(f, "kid", kid_rows[[kc]], "index_child")
+      if (!is.na(kc) && has("index_children")) add(f, "kid", kid_rows[[kc]], "index_child")
     }
   }
   k <- seq_len(nout)
@@ -419,7 +422,7 @@
   design <- spec$design
   ggp <- gens$ggp; gp <- gens$gp; par <- gens$par; tgt <- gens$tgt
   nf <- spec$n_families
-  sel <- .choose_index(design, par, gp, couples, counts, nf)
+  sel <- .choose_index(design, par, gp, couples, counts, nf, spec$index_sibship$min, spec$index_sibship$max)
   if (length(sel$fams) < nf)
     logl <- c(logl, sprintf("WARNING: only %d non-overlapping families could be formed (requested %d); enlarge population: size",
                             length(sel$fams), nf))
@@ -459,9 +462,9 @@
   sib_par <- .sibships(par)
   couple_of_par <- rep(NA_integer_, par$n)
   couple_of_par[couples$m] <- seq_len(nrow(couples)); couple_of_par[couples$f] <- seq_len(nrow(couples))
-  index_rows <- c(unlist(kids[famc]), twins$row2, adoptees$row)
+  index_rows <- c(unlist(lapply(sel$fams, function(x) x$index %||% kids[[x$couple]])), twins$row2, adoptees$row)
   blood <- index_rows
-  if (spec$design_relatives == "extended") for (c in famc) for (p0 in c(couples$m[c], couples$f[c])) for (a in setdiff(sib_par[[p0]], p0)) {
+  if ("cousins" %in% .rel_groups(spec$design_relatives)) for (c in famc) for (p0 in c(couples$m[c], couples$f[c])) for (a in setdiff(sib_par[[p0]], p0)) {
     cc <- couple_of_par[a]; if (!is.na(cc)) blood <- c(blood, kids[[cc]])
   }
   tgt$tag[unique(blood)] <- -1L     # sampled people may not marry one another
@@ -521,10 +524,29 @@
   # pihat for pairs of genetic relatives
   pihat <- NULL
   if (isTRUE(spec$output$pihat)) {
-    o <- order(d$Famid, d$generation)
-    dp <- d[o, ]
+    cols <- intersect(c("Famid", "ID", "Father_ID", "Mother_ID", "generation", "male", "Cotwin_ID", "zygosity"), names(d))
+    dp <- d[, cols]
+    dp$.real <- TRUE
+    # parents who link sampled relatives but are not sampled themselves (for
+    # example the grandparents when aunts and uncles are sampled without
+    # them) enter the pedigree as unsampled founders, so that the relatives'
+    # relationship and IBD sharing are traced through them
+    lk <- rbind(data.frame(Famid = d$Famid, ID = d$Father_ID, generation = d$generation - 1L, male = 1L),
+                data.frame(Famid = d$Famid, ID = d$Mother_ID, generation = d$generation - 1L, male = 0L))
+    lk <- lk[lk$ID > 0 & !paste(lk$Famid, lk$ID) %in% paste(d$Famid, d$ID), ]
+    shared <- table(paste(lk$Famid, lk$ID))
+    lk <- lk[paste(lk$Famid, lk$ID) %in% names(shared)[shared >= 2] & !duplicated(paste(lk$Famid, lk$ID)), ]
+    if (nrow(lk)) {
+      ph <- dp[rep(1, nrow(lk)), ]
+      ph$Famid <- lk$Famid; ph$ID <- lk$ID; ph$Father_ID <- 0; ph$Mother_ID <- 0
+      ph$generation <- lk$generation; ph$male <- lk$male; ph$.real <- FALSE
+      if (!is.null(ph$Cotwin_ID)) { ph$Cotwin_ID <- 0; ph$zygosity <- "" }
+      dp <- rbind(dp, ph)
+    }
+    dp <- dp[order(dp$Famid, dp$generation), ]
     pairs <- .relative_pairs(dp)
-    if (!is.null(pairs)) {
+    if (!is.null(pairs)) pairs <- pairs[dp$.real[pairs$row1] & dp$.real[pairs$row2], , drop = FALSE]
+    if (!is.null(pairs) && nrow(pairs)) {
       key <- paste(dp$Famid, dp$ID)
       pr <- function(ids) { r <- match(paste(dp$Famid, ids), key); ifelse(is.na(r), 0L, r) }
       ped <- data.frame(family = dp$Famid, id = dp$ID, father_row = pr(dp$Father_ID), mother_row = pr(dp$Mother_ID),

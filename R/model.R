@@ -381,7 +381,7 @@
     # With design_relatives: core, a family needs only the index couple and
     # sibship, but families must not share grandparents (so they are not
     # related), which uses up the couples of the parents' brothers and sisters.
-    per_family <- if (identical(spec$design_relatives, "extended")) 60 else
+    per_family <- if (.rel_any_extended(spec$design_relatives)) 60 else
       .core_per_family() * (if (identical(spec$design, "adoption")) 1.6 else 1)   # adoption: birth couples too
     need_N <- max(need_N, ceiling(per_family * spec$n_families + 2.5 * spec$gwas$n_heldout))
   }

@@ -1,0 +1,31 @@
+# =============================================================================
+# ETFD.PGS preset: cross_trait_am
+# =============================================================================
+# Cross-trait assortative mating without pleiotropy
+#
+# Reference: Border et al. (2022), doi:10.1126/science.abo2059
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Cross-trait assortative mating without pleiotropy"
+description: >
+  Two traits with no shared genes (genetic correlation 0) and no vertical
+  transmission. Spouses correlate 0.3 on the same trait and 0.2 across traits
+  (one spouse's first trait with the other's second). After a few generations
+  the two traits show a genetic correlation and the PGS of one trait predicts
+  the other, created entirely by cross-trait assortment (Border et al., 2022).
+  preview() reports the genetic correlation in generation 0 (0) and at the
+  end.
+traits: [y1, y2]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.1, 0.1], A_latent: [0.3, 0.3]}
+correlation: {A: 0, E: 0}
+mating: {r: [[0.3, 0.2], [0.2, 0.3]]}   # rows = husband's traits, columns = wife's
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: cross_trait_am_output}

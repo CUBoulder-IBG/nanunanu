@@ -1,0 +1,36 @@
+# =============================================================================
+# ETFD.PGS preset: etfd_age
+# =============================================================================
+# Extended twin families measured at different ages
+#
+# Reference: Keller et al. (2009)
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Extended twin families measured at different ages"
+description: >
+  Extended twin families in which the generations are measured at very
+  different ages: the twins at about 44, their parents at about 73 and their
+  children at about 16 (the defaults of the extended designs). Genetic effects
+  partly change with age (correlation 0.6 between ages 10 and 40) and the
+  sibling environment and the family environment matter more in youth. Twins
+  (same age) are unaffected, but parent-offspring and avuncular covariances
+  are reduced, a source of bias for twin-family models that assume the same
+  effects at every age. relatives_cov.csv averages the expected values over
+  the sampled pairs' ages.
+traits: [trait]
+design: etfd
+n_families: 2000
+variance: {A_pgs: [0.15], A_latent: [0.35], S: [0.1]}
+age:
+  correlation_young: {A: [0.6], S: [0.7]}
+  variance_ratio_young: {F: [2], S: [1.5]}
+mating: {r: 0.25}
+vt: {f: 0.15}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: etfd_age_output}

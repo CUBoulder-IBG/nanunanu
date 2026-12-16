@@ -1,0 +1,36 @@
+# =============================================================================
+# ETFD.PGS preset: trio_quad_avuncular
+# =============================================================================
+# Trios and quads with the parents' siblings, their spouses and children
+#
+# Reference: Keller et al. (2009)
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Trios and quads with the parents' siblings, their spouses and children"
+description: >
+  The trio_quad families extended with both parents' brothers and sisters,
+  their spouses and their children: aunts and uncles (avuncular pairs with the
+  index children), cousins, and the parents' siblings (design: efd with
+  design_relatives: [aunts_uncles, cousins] and no index spouses or children).
+  Everyone has haplotypic PGS, and pihat.csv gives the realized relatedness of
+  every pair of genetic relatives (traced through the grandparents, who are
+  not sampled). The aunts' and uncles' spouses add in-law pairs. Use
+  add_pihat() and add_pgs() on to_wide() output for one row per family.
+traits: [y1, y2]
+design: efd
+design_relatives: [aunts_uncles, cousins]
+index_sibship: {min: 1, max: 2}
+ages: {index_generation: {mean: 16, sd: 3}}     # children and cousins about 16, parents, aunts and uncles about 45
+n_families: 2000
+variance: {A_pgs: [0.15, 0.10], A_latent: [0.30, 0.30], S: [0.05, 0.05]}
+correlation: {A: 0.3}
+mating: {r: [[0.25, 0.05], [0.05, 0.20]]}
+vt: {f: [[0.15, 0.03], [0.03, 0.10]]}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: trio_quad_avuncular_output}

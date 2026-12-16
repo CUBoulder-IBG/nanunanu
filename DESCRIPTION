@@ -1,7 +1,7 @@
 Package: ETFD.PGS
 Type: Package
 Title: Forward-Time Simulation of Extended Twin-Family, Adoption and Polygenic Score Data
-Version: 0.3.0
+Version: 0.4.0
 Authors@R: person("Matthew C.", "Keller", email = "matthew.c.keller@gmail.com",
     role = c("aut", "cre"))
 Description: Simulates populations forward in time under multivariate assortative
@@ -17,7 +17,7 @@ Description: Simulates populations forward in time under multivariate assortativ
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.1)
-Imports: Rcpp, yaml, data.table, MASS, stats, utils, parallel
+Imports: Rcpp, yaml, data.table, MASS, stats, utils, parallel, graphics, grDevices
 LinkingTo: Rcpp
 Suggests: testthat (>= 3.0.0), R.utils
 Config/testthat/edition: 3

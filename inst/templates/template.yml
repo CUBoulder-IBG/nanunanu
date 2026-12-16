@@ -59,7 +59,12 @@ design: nuclear                 # who is sampled from the last generation:
 design_relatives: core          # extended designs: core = the relatives above (~15 people
                                 #   per family); extended = also grandparents, aunts and
                                 #   uncles with spouses, cousins, and spouses' parents and
-                                #   siblings (~45 per family; 3-4 times the time and memory)
+                                #   siblings (~45 per family; 3-4 times the time and memory);
+                                #   or a list of groups: [grandparents, aunts_uncles, cousins,
+                                #   index_spouses, index_children, spouse_family]
+# index_sibship: {min: 1, max: 2}  # nuclear and efd: children sampled per family (at least
+                                #   min, at most max chosen at random; default all, min 1
+                                #   or 2 for efd). {min: 1, max: 2} gives trios and quads.
 # n_families: 1000              # number of sampled families (default 5000 for nuclear,
                                 #   1000 for the extended designs)
 seed: random                    # a whole number, or random (the seed used is recorded)

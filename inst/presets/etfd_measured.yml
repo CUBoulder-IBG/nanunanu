@@ -1,0 +1,37 @@
+# =============================================================================
+# ETFD.PGS preset: etfd_measured
+# =============================================================================
+# Extended twin families with measured relatedness and PGS
+#
+# Reference: Keller et al. (2009); Visscher et al. (2006),
+# doi:10.1371/journal.pgen.0020041
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Extended twin families with measured relatedness and PGS"
+description: >
+  The full data a modern extended twin-family study could have: extended
+  families of twins (with grandparents, aunts, uncles, cousins and in-laws),
+  the realized proportion of the genome each pair of relatives shares
+  (pihat.csv, from simulated crossovers with interference on the deCODE map),
+  the haplotypic PGS of everyone (PGS_Tp, PGS_Tm, PGS_NTp, PGS_NTm in
+  data.csv), and the whole populations of the last three generations
+  (generations_back: 2) to build deeper pedigrees with build_pedigree(). For a
+  realistic, noisy PGS from the simulated GWAS, run make_pgs(sim, weights =
+  "population", r2 = 0.05) and add it with add_pgs(); add_pihat(to_wide(sim),
+  sim) puts each pair's pihat in the wide data.
+traits: [y1, y2]
+design: etfd
+design_relatives: extended
+n_families: 1000
+variance: {A_pgs: [0.15, 0.10], A_latent: [0.35, 0.30], S: [0.05, 0.05], TW: [0.03, 0.03]}
+correlation: {A: 0.3, E: 0.1}
+mating: {r: [[0.25, 0.05], [0.05, 0.20]]}
+vt: {f: [[0.12, 0.03], [0.03, 0.10]]}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: etfd_measured_output, pihat: true, generations_back: 2}

@@ -358,6 +358,17 @@ read_spec <- function(file, override = NULL) {
         return(bad(paste0("must be true or false (got ", .show(val), ")")))
       val
     },
+    relgroups = {
+      v <- unlist(val)
+      if (!is.character(v) || !length(v)) return(bad("must be core, extended, or a list of groups of relatives"))
+      if (length(v) == 1 && v %in% c("core", "extended")) return(v)
+      badg <- setdiff(v, .rel_group_names)
+      if (length(badg)) return(bad(paste0("unknown group(s): ", paste(badg, collapse = ", "), ". Use core, extended, or a list of: ",
+                                          paste(.rel_group_names, collapse = ", "))))
+      if ("cousins" %in% v && !"aunts_uncles" %in% v) return(bad("cousins are sampled through their parents: add aunts_uncles"))
+      if ("spouse_family" %in% v && !"index_spouses" %in% v) return(bad("spouse_family needs index_spouses"))
+      unique(v)
+    },
     choice = {
       if (!is.character(val) || length(val) != 1)
         return(bad(paste0("must be one of: ", paste(sch$choices, collapse = ", "))))
@@ -480,6 +491,16 @@ read_spec <- function(file, override = NULL) {
         "is not zero, but the %s design samples no twins, so %s is shared by no one in the data and acts as extra unique environment (E)",
         des, v))
   }
+
+  isb <- spec$index_sibship
+  if (!is.null(isb$min) || !is.null(isb$max)) {
+    if (!des %in% c("nuclear", "efd"))
+      .err(log, "index_sibship", sprintf("applies to the nuclear and efd designs only (the %s design samples its own index sibship)", des))
+    else if (!is.null(isb$min) && !is.null(isb$max) && isb$min > isb$max)
+      .err(log, "index_sibship$min", "must not be larger than index_sibship$max")
+  }
+  if (des == "nuclear" && !identical(spec$design_relatives, "core") && "design_relatives" %in% given)
+    .warn(log, "design_relatives", "applies to the extended designs only; it is ignored in the nuclear design (use design: efd for parents' siblings and cousins)")
 
   g <- spec$genetics
   if (g$maf_min > g$maf_max) .err(log, "genetics$maf_min", "must not be larger than maf_max")

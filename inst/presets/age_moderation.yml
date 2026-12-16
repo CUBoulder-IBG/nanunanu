@@ -1,0 +1,38 @@
+# =============================================================================
+# ETFD.PGS preset: age_moderation
+# =============================================================================
+# Age moderation in parents and offspring
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Age moderation in parents and offspring"
+description: >
+  Parents (about 45) and their teenage children (about 16), for a trait whose
+  genetic influences partly change with age (the effects at age 10 correlate
+  0.6 with those at the reference age of 40), whose family-environment
+  influence is twice as large in childhood, and whose unique environment
+  changes with age too. Parents and children are measured at different ages,
+  so their correlation is lower than if both were measured at 40; spouses were
+  matched at marriage and are measured later, so their correlation in the data
+  is below mating: r. preview() prints the variance and heritability at each
+  age.
+traits: [trait]
+design: nuclear
+n_families: 5000
+ages: {index_generation: {mean: 16, sd: 3}}
+variance: {A_pgs: [0.15], A_latent: [0.35]}
+age:
+  reference_age: 40
+  young_age: 10
+  half_change_age: 15
+  correlation_young: {A: [0.6], E: [0.5]}
+  variance_ratio_young: {F: [2]}
+mating: {r: 0.3}
+vt: {f: 0.15}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: age_moderation_output}

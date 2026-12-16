@@ -1,0 +1,33 @@
+# =============================================================================
+# ETFD.PGS preset: social_homogamy
+# =============================================================================
+# Social homogamy versus phenotypic assortment
+#
+# Reference: Cloninger (1980), doi:10.1017/S0016672300019765
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Social homogamy versus phenotypic assortment"
+description: >
+  Spouses resemble each other because they share social backgrounds, not
+  because they choose on the trait itself: the mating phenotype is "social"
+  (the family environment F and the sibling environment S), with a spouse
+  correlation of 0.4 on it. Genetic similarity between spouses then arises
+  only through the covariance between genes and family environment that
+  vertical transmission creates, so it is much weaker than under phenotypic
+  assortment with the same spouse correlation. Change mating: phenotype to
+  phenotypic to compare the two; Cloninger (1980) shows how the two processes
+  leave different signatures in relatives' covariances.
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.15], A_latent: [0.35], S: [0.15]}
+mating: {phenotype: social, r: 0.4}
+vt: {f: 0.2}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: social_homogamy_output}

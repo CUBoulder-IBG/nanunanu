@@ -6,22 +6,28 @@ population stratification. It combines GeneEvolve-ETFD (extended twin-family
 pedigrees) with the multivariate SEM-PGS simulation (a PGS part and a latent part
 of the genetic value; transmitted and non-transmitted haplotypic PGS).
 
-**Status (version 0.2.1, stage 2 of 4).** The core engine, `preview()`, the
-held-out GWAS and `make_pgs()` (stage 1), and the sampling designs (stage 2):
-nuclear families, extended twin families (ETFD), extended families without
-twins (EFD) and adoption families, with `design_relatives: core` (index
-sibship, parents, spouses, children; the default) or `extended` (adding
-grandparents, aunts and uncles, cousins and in-laws); sibling (S), twin (TW)
-and MZ environments; ages; IBD and pihat from crossovers with interference on
-a real genetic map; expected and realized covariances between all kinds of
-relatives; whole-generation output files; and `to_wide()` / `merge_designs()`.
-Runs of 100,000 extended twin families (core relatives, 500 + 500 causal variants)
-need about 8 GB of memory (see
-`?ETFD.PGS`, section "Computational efficiency"). Stage 3 added binary traits
-(liability threshold), constant-mu assortative mating, birth-parent family
-environment and selective placement for adoptions, dominance and
-additive-by-additive epistasis, sex differences (means, scalar and
-qualitative) and age moderation. Presets and plots follow in stage 4. See `DESIGN.md`.
+**Status (version 0.4.0: all four build stages are complete).**
+- **Stage 1:** the core engine, `preview()`, the held-out GWAS and `make_pgs()`.
+- **Stage 2:** the sampling designs, which are nuclear families, extended twin
+  families (ETFD), extended families without twins (EFD) and adoption
+  families. Which relatives are sampled is set by `design_relatives`: `core`,
+  `extended`, or a list of groups. The stage also added sibling, twin and MZ
+  environments, ages, IBD and pihat from crossovers with interference on a real
+  genetic map, expected and realized covariances between all kinds of
+  relatives, and whole-generation output files.
+- **Stage 3:** binary traits, constant-mu assortative mating, birth-parent
+  family environment and selective placement for adoptions, dominance and
+  additive-by-additive epistasis, sex differences (means, scalar and
+  qualitative) and age moderation.
+- **Stage 4:** 22 ready-made settings files (`list_presets()`,
+  `use_preset()`), helpers for analysis (`build_pedigree()`, `add_pgs()`,
+  `add_pihat()`, `check_sim()`), plots (`plot(sim, type = ...)`,
+  `preview(..., plot = TRUE)`), and trio/quad sampling
+  (`index_sibship: {min: 1, max: 2}`).
+
+Runs of 100,000 extended twin families (core relatives, 500 + 500 causal
+variants) need about 8 GB of memory (see `?ETFD.PGS`, section "Computational
+efficiency"). See `DESIGN.md`.
 
 ## Install
 
@@ -58,6 +64,25 @@ sim <- simulate("etfd.yml")
 w <- to_wide(sim)                 # one row per family, columns index1_Y_a, father_Y_a, ...
 expected_relatives("etfd.yml")    # expected covariance of every relative type, no simulation
 ```
+
+Ready-made settings files cover common questions (classical designs, SEM-PGS
+scenarios, kinds of assortative mating, twin, adoption and trio designs, sex
+and age effects, non-additive effects, binary traits):
+
+```r
+list_presets()                                 # names and titles
+use_preset("trio_quad", "trio.yml")            # copy one, with a description of what it shows
+sim <- simulate("trio.yml", nsim = 5)
+plot(sim)                                      # expected (lines) and realized (points) trajectories
+plot(sim, type = "relatives")                  # realized vs expected relatives' correlations
+check_sim(sim)                                 # the same as numbers, with z-scores over replicates
+```
+
+Helpers for analysis: `to_wide()` (one row per family), `add_pgs()` (attach a
+`make_pgs()` PGS to long or wide data), `add_pihat()` (each pair's realized
+relatedness as wide columns), `build_pedigree()` (extend the sampled families
+with ancestors and collateral relatives from the whole-generation files) and
+`merge_designs()` (stack runs).
 
 Help pages are written for people new to these models: start with `?ETFD.PGS`
 (overview, glossary, output files), then `?simulate`, `?preview` and

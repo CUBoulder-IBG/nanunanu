@@ -96,7 +96,9 @@
 .datatable.aware <- TRUE
 
 # data.table column names used with non-standard evaluation
-utils::globalVariables(c("col", ".slot", "variable", "source", "Famid", "ID_source"))
+utils::globalVariables(c("col", ".slot", "variable", "source", "Famid", "ID_source", "generation", "in_sample",
+                         "Pedid", "ID", "Father_ID", "Mother_ID", "n_pairs", "realized_sample", "expected", "realized",
+                         "se", "z", ".N"))
 
 # Memory tracing for development: options(ETFD.PGS.memtrace = TRUE) prints the
 # resident and peak memory of the R process at labelled points.

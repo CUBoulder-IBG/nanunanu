@@ -1,0 +1,42 @@
+# =============================================================================
+# ETFD.PGS preset: sex_limitation
+# =============================================================================
+# Sex differences: means, scalar and qualitative sex limitation
+#
+# Reference: Neale, Roysamb & Jacobson (2006), doi:10.1375/twin.9.4.481;
+# Eaves et al. (1978), doi:10.1038/hdy.1978.101
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Sex differences: means, scalar and qualitative sex limitation"
+description: >
+  A trait that differs between the sexes in three ways: a mean difference
+  (males 0.3 SD higher), larger genetic and smaller environmental variance in
+  males (scalar sex limitation), and partly different latent genetic effects
+  in the two sexes (male-female genetic correlation 0.7 for the latent part:
+  qualitative sex limitation). Fathers also influence sons more than daughters
+  (vt: daughters). Opposite-sex DZ twins and siblings then correlate less than
+  same-sex ones; relatives_cov.csv lists every relationship by the two
+  relatives' sexes. The PGS is the same score in both sexes, as a PGS from a
+  GWAS of both sexes would be.
+traits: [trait]
+design: etfd
+n_families: 2000
+variance: {A_pgs: [0.15], A_latent: [0.35], S: [0.1]}
+sex:
+  mean_difference: [0.3]
+  variance_male: {A_latent: [0.45]}
+  variance_female: {A_latent: [0.25]}
+  correlation_mf: {A_latent: [0.7]}
+mating: {r: 0.2}
+vt:
+  f_paternal: 0.15
+  f_maternal: 0.15
+  daughters: {f_paternal: 0.05, f_maternal: 0.15}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: sex_limitation_output}

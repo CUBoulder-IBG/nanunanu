@@ -108,6 +108,22 @@ children, the relatives used by standard extended twin-family models;
 \code{extended} (about 45 people per family, and 3 to 4 times the run
 time and memory) adds the four grandparents, aunts and uncles with their
 spouses, cousins, and the spouses' parents and siblings.
+\code{design_relatives} can also be a list of groups to add to the index
+sibship and its parents: \code{grandparents}, \code{aunts_uncles} (the
+parents' siblings with their spouses), \code{cousins} (their children),
+\code{index_spouses}, \code{index_children} and \code{spouse_family}
+(the spouses' parents and siblings); \code{core} is
+\code{[index_spouses, index_children]}. For example
+\code{design: efd} with \code{design_relatives: [aunts_uncles, cousins]}
+samples the parents' sibships, their spouses and children: avuncular and
+cousin pairs around a nuclear family. \code{index_sibship: {min, max}}
+(nuclear and efd designs) sets how many children per family are sampled:
+families need at least \code{min} children (default 1, or 2 for efd), and
+at most \code{max} of them (chosen at random) are sampled, so
+\code{{min: 1, max: 2}} gives trios and quads. Relatives linked only
+through unsampled people (aunts and cousins without the grandparents)
+still get their realized pihat: the linking ancestors enter the IBD
+calculation without being sampled.
 \itemize{
   \item \code{etfd} (extended twin family design; Eaves et al., 1999;
   Keller et al., 2009): the index sibship contains a twin pair (half MZ,

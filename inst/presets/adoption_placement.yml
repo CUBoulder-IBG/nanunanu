@@ -1,0 +1,34 @@
+# =============================================================================
+# ETFD.PGS preset: adoption_placement
+# =============================================================================
+# Adoption design with selective placement
+#
+# Reference: Keller et al. (2009)
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Adoption design with selective placement"
+description: >
+  Families that adopted a child at birth, with the child's birth parents and
+  biological siblings also sampled (design: adoption). Adoptees share genes
+  with their birth relatives and environment with their adoptive ones, which
+  separates genetic from family-environmental transmission, but two
+  complications are switched on here: selective placement (adoptive and birth
+  parents' traits correlate 0.3) and some family environment that comes from
+  the birth parents (birth_parent_F: 0.2, such as prenatal influences). Both
+  make birth-parent-adoptee correlations overstate genetic transmission;
+  relatives_cov.csv shows by how much.
+traits: [trait]
+design: adoption
+n_families: 1500
+variance: {A_pgs: [0.15], A_latent: [0.35], S: [0.1]}
+mating: {r: 0.2}
+vt: {f: 0.2}
+adoption: {birth_parent_F: 0.2, selective_placement: 0.3}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: adoption_placement_output}

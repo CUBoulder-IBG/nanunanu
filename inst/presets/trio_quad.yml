@@ -1,0 +1,34 @@
+# =============================================================================
+# ETFD.PGS preset: trio_quad
+# =============================================================================
+# Trios and quads with haplotypic PGS
+#
+# Reference: Balbona, Kim & Keller (2021); Lyu et al. (2026)
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Trios and quads with haplotypic PGS"
+description: >
+  Parents (about 45 years old) with one or two of their children (about 16)
+  chosen at random: a trio when the family has one child, a quad when it has
+  two or more (index_sibship: {min: 1, max: 2}). Everyone has the specified
+  PGS and its haplotypic parts: the children's transmitted (PGS_Tp, PGS_Tm)
+  and non-transmitted (PGS_NTp, PGS_NTm) PGS from each parent, the data that
+  SEM-PGS and other within-family PGS designs use. Two traits with assortative
+  mating and vertical transmission; pgs_truth.csv has the true parameters.
+traits: [y1, y2]
+design: nuclear
+index_sibship: {min: 1, max: 2}
+ages: {index_generation: {mean: 16, sd: 3}}     # children about 16, parents about 45
+n_families: 5000
+variance: {A_pgs: [0.15, 0.10], A_latent: [0.30, 0.30]}
+correlation: {A: 0.3}
+mating: {r: [[0.25, 0.05], [0.05, 0.20]]}
+vt: {f: [[0.15, 0.03], [0.03, 0.10]]}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: trio_quad_output}

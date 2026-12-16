@@ -52,6 +52,10 @@
 #' @param override Optional named list replacing settings in the file, nested
 #'   like the file, for example \code{list(mating = list(r = 0.3))}.
 #' @param print Print the report (default \code{TRUE}).
+#' @param plot Also plot the expected trajectory: the variance of each trait (VY), the
+#'   additive genetic variance (VA), the family-environment variance (VF) and
+#'   the covariance of A and F over the generations (see
+#'   \code{\link{plot.etfd_sim}} for the realized values after a run).
 #' @return Invisibly, an object of class \code{etfd_preview} holding the
 #'   checked specification, the expected trajectory
 #'   (see \code{\link{expected_trajectory}}), and the size and time estimates.
@@ -71,7 +75,7 @@
 #' preview("my_sim.yml", override = list(mating = list(r = 0.5)))
 #' }
 #' @export
-preview <- function(spec, override = NULL, print = TRUE) {
+preview <- function(spec, override = NULL, print = TRUE, plot = FALSE) {
   spec <- read_spec(spec, override)
   model <- attr(spec, "model")
   traj <- attr(spec, "trajectory") %||% .expected_trajectory(model)
@@ -81,6 +85,7 @@ preview <- function(spec, override = NULL, print = TRUE) {
                         time = .time_estimate(spec, model)),
                    class = "etfd_preview")
   if (print) print(out)
+  if (plot) .plot_trajectory(traj)
   invisible(out)
 }
 
@@ -140,7 +145,7 @@ preview <- function(spec, override = NULL, print = TRUE) {
   # people and pairs of genetic relatives (pihat.csv) per family in the
   # extended designs, measured on test runs with the default offspring
   # distribution
-  rel <- if (identical(spec$design_relatives, "extended")) "extended" else "core"
+  rel <- if (.rel_any_extended(spec$design_relatives)) "extended" else "core"
   per_family <- list(core = c(etfd = 15, efd = 13.4, adoption = 16.8),
                      extended = c(etfd = 46.5, efd = 43, adoption = 47))[[rel]]
   pairs_per_family <- list(core = c(etfd = 79, efd = 62, adoption = 58),
@@ -175,7 +180,7 @@ preview <- function(spec, override = NULL, print = TRUE) {
   # the relatives' tables, per family (measured with 2 threads; faster with
   # more cores)
   ext <- spec$design %in% .ext_designs
-  rel_ext <- identical(spec$design_relatives, "extended")
+  rel_ext <- .rel_any_extended(spec$design_relatives)
   if (ext) secs <- secs + 2 + spec$n_families * (if (rel_ext) 0.012 else 0.003) *
       (if (isTRUE(spec$output$pihat)) 1 else 0.6) * sqrt(2 / max(1, .threads()))
   # peak memory: about 2.8 KB per person in the largest generation (three
@@ -213,7 +218,7 @@ print.etfd_preview <- function(x, ...) {
   ttl <- if (nzchar(spec$title)) spec$title else "(untitled simulation)"
   cat("== ETFD.PGS preview: ", ttl, " ==\n", sep = "")
   cat("Spec file: ", attr(spec, "file"), "   Traits: ", paste(tr, collapse = ", "),
-      "   Design: ", spec$design, if (spec$design != "nuclear") paste0(" (", spec$design_relatives, " relatives)"), "\n", sep = "")
+      "   Design: ", spec$design, if (spec$design != "nuclear") paste0(" (", paste(spec$design_relatives, collapse = ", "), " relatives)"), "\n", sep = "")
 
   w <- attr(spec, "warnings")
   cat("\n1. Problems\n")
@@ -299,7 +304,7 @@ print.etfd_preview <- function(x, ...) {
               fam_word, format(s$families, big.mark = ","), format(round(s$persons, -2), big.mark = ","), s$columns, s$csv_mb))
   ag <- spec$ages; gap <- (ag$mother_mean + ag$father_mean) / 2; m <- ag$index_generation$mean
   ext <- s$design != "nuclear"
-  ages <- c(if (ext && identical(spec$design_relatives, "extended")) sprintf("grandparents %.0f", m + 2 * gap),
+  ages <- c(if (ext && "grandparents" %in% .rel_groups(spec$design_relatives)) sprintf("grandparents %.0f", m + 2 * gap),
             sprintf("parents %.0f", m + gap), sprintf("%s %.0f", if (ext) "index generation" else "children", m),
             if (ext) sprintf("index children %.0f", m - gap))
   cat(sprintf("   Approximate mean ages at measurement: %s\n", paste(ages, collapse = ", ")))

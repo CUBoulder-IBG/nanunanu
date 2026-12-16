@@ -1,0 +1,33 @@
+# =============================================================================
+# ETFD.PGS preset: sempgs_univariate
+# =============================================================================
+# Univariate SEM-PGS: assortative mating and vertical transmission
+#
+# Reference: Balbona, Kim & Keller (2021), doi:10.1007/s10519-020-10032-w
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Univariate SEM-PGS: assortative mating and vertical transmission"
+description: >
+  The model of Balbona et al. (2021) for one trait: primary phenotypic
+  assortative mating (spouse correlation 0.3) and vertical transmission from
+  both parents' traits (f = 0.15). Over the generations the trait variance
+  grows, the haplotypic PGS of spouses become correlated (gt > 0), the PGS
+  covaries with the family environment (w > 0), and the parents' non-
+  transmitted PGS predicts the child's trait (thetaNT > 0) through both
+  genetic nurture and assortative mating. pgs_truth.csv gives the true values
+  of every SEM-PGS parameter for fitting the model to data.csv (trios with
+  transmitted and non-transmitted haplotypic PGS).
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.15], A_latent: [0.35]}
+mating: {r: 0.3}
+vt: {f: 0.15}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: sempgs_univariate_output}

@@ -1,0 +1,30 @@
+# =============================================================================
+# ETFD.PGS preset: stratification
+# =============================================================================
+# Population stratification
+#
+# Reference: Balding & Nichols (1995), doi:10.1007/BF01441146
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Population stratification"
+description: >
+  Two populations of equal size that differ in allele frequencies (FST 0.02)
+  and in an environmental influence on the trait (0.3 SD), with people
+  marrying within their own population. Because both ancestry and the
+  environment differ between the populations, PGS from an unadjusted GWAS pick
+  up the environmental difference: compare make_pgs(sim, weights =
+  "population") with gwas_adjust = FALSE and TRUE. Expected values treat the
+  population as one group, so they are approximate here.
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.2], A_latent: [0.3]}
+stratification: {enabled: true, proportion_pop1: 0.5, fst: 0.02, env_difference: [0.3], cross_mating: 0}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: stratification_output}

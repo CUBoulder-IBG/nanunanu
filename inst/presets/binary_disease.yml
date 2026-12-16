@@ -1,0 +1,31 @@
+# =============================================================================
+# ETFD.PGS preset: binary_disease
+# =============================================================================
+# A binary disease trait
+#
+# Reference: Falconer (1965), doi:10.1111/j.1469-1809.1965.tb00500.x
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "A binary disease trait"
+description: >
+  A disease with a prevalence of 10%, as the liability-threshold model
+  describes it (Falconer, 1965): the simulated trait Y is the liability, and
+  B_disease = 1 when it exceeds a threshold. The liability has a heritability
+  of 0.6 and mild assortative mating. relatives_cov.csv gives the expected
+  liability correlation of each pair beside the realized tetrachoric
+  correlation; the GWAS (and so make_pgs(weights = "population")) is of the
+  0/1 outcome.
+traits: [disease]
+design: etfd
+n_families: 3000
+variance: {A_pgs: [0.1], A_latent: [0.5]}
+binary: {prevalence: [0.10]}
+mating: {r: 0.1}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: binary_disease_output}

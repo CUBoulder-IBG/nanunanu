@@ -14,13 +14,26 @@
   stats::setNames(lapply(v, function(x) .leaf("pertrait", NULL, min = 0, max = 1)), v)
 }
 
+# Groups of relatives that extended designs can sample besides the index
+# sibship and its parents ('core' and 'extended' are shorthands).
+.rel_group_names <- c("grandparents", "aunts_uncles", "cousins", "index_spouses", "index_children", "spouse_family")
+.rel_groups <- function(x) {
+  if (is.null(x) || identical(x, "core")) return(c("index_spouses", "index_children"))
+  if (identical(x, "extended")) return(.rel_group_names)
+  unique(as.character(unlist(x)))
+}
+.rel_any_extended <- function(x) any(c("grandparents", "aunts_uncles", "cousins", "spouse_family") %in% .rel_groups(x))
+
 .spec_schema <- function() {
   list(
     title = .leaf("string", ""),
     description = .leaf("string", ""),
     traits = .leaf("traitnames", NULL, required = TRUE),
     design = .leaf("choice", "nuclear", choices = c("nuclear", "etfd", "efd", "adoption")),
-    design_relatives = .leaf("choice", "core", choices = c("core", "extended")),
+    design_relatives = .leaf("relgroups", "core"),   # core | extended | a list of groups (.rel_group_names)
+    index_sibship = list(                            # nuclear and efd: children sampled per family
+      min = .leaf("int", NULL, min = 1, max = 20),   #   default: 1 (nuclear) or 2 (efd)
+      max = .leaf("int", NULL, min = 1, max = 20)),  #   default: all the couple's children
     n_families = .leaf("int", NULL, min = 1),   # default: 5000 (nuclear) or 1000 (extended designs)
     seed = .leaf("seed", "random"),
     variance = list(

@@ -1,0 +1,32 @@
+# =============================================================================
+# ETFD.PGS preset: sempgs_bivariate
+# =============================================================================
+# Bivariate (multivariate) SEM-PGS
+#
+# Reference: Lyu, Balbona, Chen & Keller (2026), doi:10.7554/eLife.109470.1
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Bivariate (multivariate) SEM-PGS"
+description: >
+  The multivariate SEM-PGS model of Lyu et al. (2026) with two traits: a
+  genetic correlation of 0.3, within- and cross-trait assortative mating, and
+  within- and cross-trait vertical transmission. pgs_truth.csv gives every 2 x
+  2 parameter matrix (delta, a, f, w, v, Omega, Gamma, gc, gt, mu, ...) in the
+  orientation of Lyu et al. (rows: offspring trait or male spouse; columns:
+  parental trait or female spouse), to fit the multivariate model to the trios
+  in data.csv.
+traits: [y1, y2]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.15, 0.10], A_latent: [0.25, 0.30]}
+correlation: {A: 0.3, E: 0.1}
+mating: {r: [[0.30, 0.10], [0.10, 0.20]]}
+vt: {f: [[0.15, 0.05], [0.05, 0.10]]}
+population: {size: 20000, generations: 15}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: sempgs_bivariate_output}

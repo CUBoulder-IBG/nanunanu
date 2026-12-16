@@ -50,6 +50,22 @@
 #' \code{extended} (about 45 people per family, and 3 to 4 times the run
 #' time and memory) adds the four grandparents, aunts and uncles with their
 #' spouses, cousins, and the spouses' parents and siblings.
+#' \code{design_relatives} can also be a list of groups to add to the index
+#' sibship and its parents: \code{grandparents}, \code{aunts_uncles} (the
+#' parents' siblings with their spouses), \code{cousins} (their children),
+#' \code{index_spouses}, \code{index_children} and \code{spouse_family}
+#' (the spouses' parents and siblings); \code{core} is
+#' \code{[index_spouses, index_children]}. For example
+#' \code{design: efd} with \code{design_relatives: [aunts_uncles, cousins]}
+#' samples the parents' sibships, their spouses and children: avuncular and
+#' cousin pairs around a nuclear family. \code{index_sibship: {min, max}}
+#' (nuclear and efd designs) sets how many children per family are sampled:
+#' families need at least \code{min} children (default 1, or 2 for efd), and
+#' at most \code{max} of them (chosen at random) are sampled, so
+#' \code{{min: 1, max: 2}} gives trios and quads. Relatives linked only
+#' through unsampled people (aunts and cousins without the grandparents)
+#' still get their realized pihat: the linking ancestors enter the IBD
+#' calculation without being sampled.
 #' \itemize{
 #'   \item \code{etfd} (extended twin family design; Eaves et al., 1999;
 #'   Keller et al., 2009): the index sibship contains a twin pair (half MZ,
@@ -313,7 +329,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   summ <- list(.gen_summary(gen, 0, model, eff))
   ggp <- NULL; gp <- NULL; par <- NULL; last_counts <- NULL; last_couples <- NULL; prev_couples <- NULL
   cm <- if (model$strat) spec$stratification$cross_mating else 0
-  keep_ggp <- spec$design %in% .ext_designs && identical(spec$design_relatives, "extended")
+  keep_ggp <- spec$design %in% .ext_designs && "grandparents" %in% .rel_groups(spec$design_relatives)
   for (g in seq_len(G)) {
     Rt <- model$Rseq[[g]]
     mt <- .mate(gen, model, Rt, cm)
@@ -487,15 +503,22 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
 
 # Nuclear-family sample (stage 1 design) --------------------------------------
 .sample_nuclear <- function(spec, par, tgt, couples, counts) {
-  has <- which(counts > 0)
+  smin <- spec$index_sibship$min %||% 1L; smax <- spec$index_sibship$max
+  has <- which(counts >= smin)
   nf <- spec$n_families; nh <- spec$gwas$n_heldout
   if (length(has) < nf)
-    stop(sprintf("only %d couples had children in the last generation; %d families were requested", length(has), nf), call. = FALSE)
+    stop(sprintf("only %d couples had at least %d child%s in the last generation; %d families were requested",
+                 length(has), smin, if (smin > 1) "ren" else "", nf), call. = FALSE)
   fam <- if (length(has) == nf) has else sample(has, nf)
   rest <- setdiff(has, fam)
   ho <- if (length(rest) <= nh) rest else sample(rest, nh)
   first <- cumsum(c(1, counts))[-(length(counts) + 1)]
-  child_rows <- lapply(fam, function(cpl) first[cpl] + seq_len(counts[cpl]) - 1)
+  child_rows <- lapply(fam, function(cpl) {
+    r <- first[cpl] + seq_len(counts[cpl]) - 1
+    # index_sibship: max: a random subset of the couple's children
+    if (!is.null(smax) && length(r) > smax) r <- r[sort(sample.int(length(r), smax))]
+    r
+  })
   ho_rows <- vapply(ho, function(cpl) first[cpl] + sample.int(counts[cpl], 1) - 1, numeric(1))
   list(fam_couples = couples[fam, , drop = FALSE], child_rows = child_rows,
        heldout_rows = as.integer(ho_rows), heldout_short = max(0, nh - length(ho)))

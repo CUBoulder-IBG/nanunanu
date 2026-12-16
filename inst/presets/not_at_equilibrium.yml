@@ -1,0 +1,31 @@
+# =============================================================================
+# ETFD.PGS preset: not_at_equilibrium
+# =============================================================================
+# Not at equilibrium: assortative mating that started recently
+#
+# Reference: Balbona, Kim & Keller (2021)
+#
+# What this preset shows: see "description" below. Settings not listed here
+# take their defaults; write_template() shows every setting with an
+# explanation, and preview() checks this file and shows what it implies.
+# The sizes below run in about a minute or less; raise n_families and
+# population: size, and the numbers of CVs, for final analyses.
+title: "Not at equilibrium: assortative mating that started recently"
+description: >
+  Mating is random for 17 generations and assortative (spouse correlation 0.4)
+  only in the last 3 (mating: r_scale_by_generation). The population is far
+  from the equilibrium that SEM-PGS and most twin-family models assume: the
+  genetic variance and the spouses' genetic correlation are still rising, and
+  parents and offspring differ in their variances. Use it to see how estimates
+  behave when the equilibrium assumption fails.
+traits: [trait]
+design: nuclear
+n_families: 5000
+variance: {A_pgs: [0.15], A_latent: [0.35]}
+mating:
+  r: 0.4
+  r_scale_by_generation: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]
+population: {size: 20000, generations: 20}
+genetics: {n_cv_pgs: 300, n_cv_latent: 300}    # 500 each by default; fewer CVs run faster
+gwas: {n_heldout: 5000}
+output: {directory: not_at_equilibrium_output}
