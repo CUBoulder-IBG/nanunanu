@@ -27,7 +27,7 @@
     alpha <- alpha %*% .diagm(1 / sqrt(pmax(diag(V), 1e-300)))
     list(M = M, maf = maf, freq = freq, alpha = alpha)
   }
-  obs <- one_set(g$n_cv_observed)
+  obs <- one_set(g$n_cv_pgs)
   lat <- one_set(g$n_cv_latent)
   list(obs = obs, lat = lat, w = w, npop = npop)
 }
@@ -62,7 +62,7 @@
   ci <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
   if (eff$obs$M > 0) {
     AO <- score_haps_cpp(gen$Hop, eff$obs$alpha) + score_haps_cpp(gen$Hom, eff$obs$alpha)
-    comp[, ci("Aobs")] <- AO %*% .diagm(model$delta)
+    comp[, ci("Apgs")] <- AO %*% .diagm(model$delta)
   }
   if (eff$lat$M > 0) {
     AL <- score_haps_cpp(gen$Hlp, eff$lat$alpha) + score_haps_cpp(gen$Hlm, eff$lat$alpha)

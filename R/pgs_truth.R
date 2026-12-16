@@ -91,10 +91,9 @@
 }
 
 # Realized SEM-PGS quantities for this PGS in the sampled families.
-.pgs_realized_full <- function(dir, hb, Wsc, base) {
-  df <- list.files(dir, pattern = "^data\\.(csv|rds)$", full.names = TRUE)
-  if (!length(df)) return(NULL)
-  d <- as.data.frame(if (grepl("rds$", df[1])) readRDS(df[1]) else data.table::fread(df[1]))
+.pgs_realized_full <- function(d, hb, Wsc, base) {
+  if (is.null(d)) return(NULL)
+  d <- as.data.frame(d)
   tr <- hb$traits; k <- length(tr)
   kids <- d[d$role == "offspring", ]
   ti <- match(kids$ID, hb$target$id)
@@ -131,7 +130,7 @@
 }
 
 # Long table combining base, expected and realized values.
-.pgs_truth_table <- function(base, expected, realized) {
+.pgs_truth_table <- function(base, expected, realized, model = NULL) {
   tr <- names(base$delta)
   dg <- function(x, nm) data.frame(parameter = nm, row = tr, col = tr, expected = unname(x))
   mk <- function(M, nm) data.frame(parameter = nm, row = rep(rownames(M), ncol(M)),
@@ -139,6 +138,12 @@
   basetab <- rbind(dg(base$delta, "delta"), dg(base$a, "a"), mk(base$k, "k"), mk(base$j, "j"),
                    mk(base$i0cor, "check_cor_latent_pgs"),
                    mk(base$r_k - base$r_j, "check_rg_pgs_minus_latent"))
+  if (!is.null(model)) {   # inputs that do not depend on the PGS
+    mk2 <- function(M, nm) data.frame(parameter = nm, row = rep(rownames(M), ncol(M)),
+                                      col = rep(colnames(M), each = nrow(M)), expected = as.vector(M))
+    fp <- model$fp; fm <- model$fm; dimnames(fp) <- list(tr, colnames(model$fp)); dimnames(fm) <- list(tr, colnames(model$fm))
+    basetab <- rbind(basetab, mk2(fp, "f_paternal"), mk2(fm, "f_maternal"), mk2(model$R, "r_mate_target"))
+  }
   basetab$realized_sample <- NA_real_
   out <- basetab
   if (!is.null(expected)) {

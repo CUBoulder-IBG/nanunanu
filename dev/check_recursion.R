@@ -58,7 +58,7 @@ for (it in 2:gens) {
 # ---- the same model through the package ----
 yml <- tempfile(fileext = ".yml")
 writeLines(c("traits: [t1, t2]",
-  "variance:", sprintf("  A_observed: [%f, %f]", vg1 * (1 - prop.h2.latent1), vg2 * (1 - prop.h2.latent2)),
+  "variance:", sprintf("  A_pgs: [%f, %f]", vg1 * (1 - prop.h2.latent1), vg2 * (1 - prop.h2.latent2)),
   sprintf("  A_latent: [%f, %f]", vg1 * prop.h2.latent1, vg2 * prop.h2.latent2),
   "correlation:", sprintf("  A: %f", rg), sprintf("  E: %f", re),
   "mating:", sprintf("  r: [[%f, %f], [%f, %f]]", am11, am12, am21, am22),
@@ -91,7 +91,7 @@ cmp("ic", exp.ic[[G]], P$ic)
 cmp("ic (t)", exp.ic[[G]], t(P$ic))
 cmp("mu", exp.mu[[G]], P$mu)
 Sc <- st$L %*% traj$sigs[[gens]] %*% t(st$L)
-cmp("VGO", exp.VGO[[G]], Sc[st$cidx("Aobs"), st$cidx("Aobs")])
+cmp("VGO", exp.VGO[[G]], Sc[st$cidx("Apgs"), st$cidx("Apgs")])
 cmp("VGL", exp.VGL[[G]], Sc[st$cidx("Alat"), st$cidx("Alat")])
 # thetaNT with Lyu et al. 2026 corrected coefficient: thetaNT = 2*delta*gc*2 ... computed via path tracing in the package
 cat("\npackage thetaT - thetaNT =\n"); print(round(P$thetaT - P$thetaNT, 5))

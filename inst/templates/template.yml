@@ -49,29 +49,34 @@ n_families: 5000                # number of sampled families
 seed: random                    # a whole number, or random (the seed used is recorded)
 
 variance:                       # generation-0 proportions, one value per trait
-  A_observed: [0.10, 0.10]      # additive genetic variance from the "observed" causal
-                                #   variants (CVs): the part a polygenic score (PGS) can
-                                #   capture. The default PGS of make_pgs() captures exactly
-                                #   this; a noisy PGS captures less.
-  A_latent:   [0.30, 0.30]      # additive genetic variance from "latent" CVs: the part no
-                                #   PGS captures. A = A_observed + A_latent is the narrow-
-                                #   sense heritability in generation 0.
+  A_pgs:    [0.10, 0.10]        # additive genetic variance captured by the study's
+                                #   polygenic score (PGS): its R-squared in generation 0.
+                                #   This sets how good the PGS is. simulate() builds this
+                                #   "specified PGS" and adds it to data.csv. It is NOT a
+                                #   PGS from a perfect GWAS: everything an imperfect PGS
+                                #   misses belongs in A_latent.
+  A_latent: [0.30, 0.30]        # additive genetic variance the PGS misses. A_pgs +
+                                #   A_latent is the narrow-sense heritability in
+                                #   generation 0.
                                 # F (family environment) is not entered: it follows from
                                 #   the vertical-transmission paths in 'vt: f' below.
                                 # E = 1 - everything else
 
 correlation:                    # cross-trait correlations (omit for 1 trait)
-  A: 0.0                        # genetic correlation in generation 0 (the same for observed
-                                #   and latent CVs); arises from CVs affecting both traits
+  A: 0.0                        # genetic correlation in generation 0 (the same for the
+                                #   PGS part and the latent part); arises from causal
+                                #   variants affecting both traits
   E: 0.0                        # unique-environment correlation
 
 mating:                         # assortative mating (AM): spouses resembling each other
   phenotype: phenotypic         # what people sort on when choosing a spouse:
                                 #   phenotypic  = the trait itself (all its components)
                                 #   genetic     = additive genetic value only (A)
-                                #   social      = environmental components only (F + E,
+                                #   social      = family environment only (F): social
+                                #                 homogamy, sorting on the environment
+                                #                 people were raised in
+                                #   environmental = all environmental components (F + E,
                                 #                 plus P with stratification)
-                                #   convergence = unique environment only (E)
                                 #   custom      = your own weighted sums ('weights' below)
   r: [[0.2, 0.0],               # target correlations between spouses' mating phenotypes,
       [0.0, 0.2]]               #   rows = husband's trait, columns = wife's trait. The
@@ -83,9 +88,11 @@ mating:                         # assortative mating (AM): spouses resembling ea
 
 vt:                             # vertical transmission (VT): parents' traits shaping
                                 #   their child's family environment F
-  parenting: phenotypic         # which parental characteristic does this: same keywords
-                                #   as for mating (phenotypic, genetic, social, convergence,
-                                #   custom)
+  parenting: phenotypic         # which parental characteristic does this: phenotypic,
+                                #   genetic, environmental or custom, as for mating.
+                                #   'social' (F only) is not allowed here: F would then
+                                #   get no new input each generation, so its variance
+                                #   could never settle.
   f: [[0.15, 0.00],             # path from each parent's parenting phenotype (columns) to
       [0.00, 0.15]]             #   the child's F for each trait (rows); the same for
                                 #   mothers and fathers. Off-diagonal values are cross-
@@ -104,8 +111,8 @@ population:
     # mean: 2                   # children per couple (alternative to growth: growth = mean / 2)
 
 genetics:
-  n_cv_observed: 100            # observed (PGS-tagged) causal variants, 1 to 1000
-  n_cv_latent: 100              # latent causal variants, 0 to 1000
+  n_cv_pgs: 100                 # causal variants carrying A_pgs, 1 to 1000
+  n_cv_latent: 100              # causal variants carrying A_latent, 0 to 1000
   maf_min: 0.1                  # minor allele frequencies are uniform between these
   maf_max: 0.5
 
@@ -122,8 +129,8 @@ gwas:
 #                                           #   (e.g. AM only in the last generation)
 #   phenotype: custom
 #   weights:                                # custom mating phenotypes (up to 3);
-#     mp1: {Aobs_trait1: 1, Alat_trait1: 1, F_trait1: 1}   # components are type_trait:
-#                                           #   Aobs, Alat, F, E (and P with stratification)
+#     mp1: {Apgs_trait1: 1, Alat_trait1: 1, F_trait1: 1}   # components are type_trait:
+#                                           #   Apgs, Alat, F, E (and P with stratification)
 # vt:
 #   f_paternal: [[0.15, 0.0], [0.0, 0.15]]
 #   f_maternal: [[0.20, 0.0], [0.0, 0.20]]

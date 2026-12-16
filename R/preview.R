@@ -16,8 +16,9 @@
 #'     your file and therefore take their default values, so that nothing
 #'     happens silently.
 #'   \item \strong{Generation-0 variance decomposition.} How each trait's
-#'     variance (1 in generation 0) divides into the observed and latent
-#'     additive genetic components, the family environment implied by the
+#'     variance (1 in generation 0) divides into the additive genetic variance
+#'     captured by the PGS (\code{A_pgs}) and the rest (\code{A_latent}),
+#'     the family environment implied by the
 #'     vertical-transmission paths, the population environment (with
 #'     stratification) and the unique environment (the remainder). Also the
 #'     phenotypic correlations between traits.
@@ -84,7 +85,7 @@ preview <- function(spec, override = NULL, print = TRUE) {
 
 .defaults_in_effect <- function(spec) {
   important <- c("population$size", "population$generations", "population$growth",
-                 "population$offspring$distribution", "genetics$n_cv_observed",
+                 "population$offspring$distribution", "genetics$n_cv_pgs",
                  "genetics$n_cv_latent", "genetics$maf_min", "genetics$maf_max",
                  "mating$phenotype", "mating$r", "vt$parenting", "vt$f",
                  "correlation$A", "correlation$E", "gwas$n_heldout", "n_families", "seed")
@@ -111,7 +112,7 @@ preview <- function(spec, override = NULL, print = TRUE) {
   ncol <- 9 + model$k * (1 + length(model$types)) + model$m + model$p +
     (if (model$strat) 2 else 0)
   csv_mb <- persons * ncol * 11 / 1e6
-  Mo <- spec$genetics$n_cv_observed + spec$genetics$n_cv_latent
+  Mo <- spec$genetics$n_cv_pgs + spec$genetics$n_cv_latent
   # haplotypes saved (observed and latent CVs): sample + parents of the sampled parents
   hap_mb <- (persons + 2 * nf) * 2 * Mo / 1e6 * 0.35
   list(families = nf, persons = round(persons), columns = ncol, csv_mb = csv_mb,
@@ -122,10 +123,10 @@ preview <- function(spec, override = NULL, print = TRUE) {
 # Rough timing model (seconds); constants calibrated on a 2-core cloud machine.
 .time_estimate <- function(spec, model) {
   pl <- model$plan
-  M <- spec$genetics$n_cv_observed + spec$genetics$n_cv_latent
+  M <- spec$genetics$n_cv_pgs + spec$genetics$n_cv_latent
   per_person_gen <- 4.4e-8 * M + 1.2e-6 * (1 + (model$m - 1) * 0.6) * any(model$R != 0) + 6e-7
   tot_person_gens <- sum(pl$sizes)
-  secs <- tot_person_gens * per_person_gen + 1 + 4e-9 * spec$gwas$n_heldout * spec$genetics$n_cv_observed * model$k
+  secs <- tot_person_gens * per_person_gen + 1 + 4e-9 * spec$gwas$n_heldout * spec$genetics$n_cv_pgs * model$k
   peak_n <- max(pl$sizes)
   mem_mb <- (3 * peak_n * (2 * M + 8 * (model$C + model$k + model$m + model$p + 12))) / 1e6 * 1.6
   list(seconds_per_rep = secs, total_seconds = secs * spec$replicates$number / max(1, min(spec$replicates$cores, spec$replicates$number)),
@@ -195,7 +196,7 @@ print.etfd_preview <- function(x, ...) {
     S0 <- x$traj$sigs[[1]]; SG <- x$traj$sigs[[G + 1]]
     Aof <- function(S) {
       Sc <- st$L %*% S %*% t(st$L)
-      i1 <- st$cidx("Aobs"); i2 <- st$cidx("Alat")
+      i1 <- st$cidx("Apgs"); i2 <- st$cidx("Alat")
       Sc[i1, i1] + Sc[i2, i2] + Sc[i1, i2] + Sc[i2, i1]
     }
     r0 <- stats::cov2cor(Aof(S0)); rG <- stats::cov2cor(Aof(SG))

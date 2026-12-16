@@ -3,20 +3,23 @@
 # Component types present in this version (stage 1). The order defines the
 # column order of the component matrix: all traits of the first type, then
 # all traits of the second type, and so on.
-.component_types <- function(strat) c("Aobs", "Alat", "F", "E", if (strat) "P")
+.component_types <- function(strat) c("Apgs", "Alat", "F", "E", if (strat) "P")
 
 .component_desc <- c(
-  Aobs = "additive genetic, observed (PGS-tagged) CVs",
+  Apgs = "additive genetic, CVs the PGS is built from",
   Alat = "additive genetic, latent (untagged) CVs",
   F = "familial environment from vertical transmission",
   E = "unique environment (remainder)",
   P = "population-level environment (stratification)")
 
+# What each keyword for a mating or parenting phenotype is made of. 'social'
+# (family environment only) is allowed for mating only: as a parenting
+# phenotype it would pass F on with no new input, so VF could never settle.
 .keyword_types <- list(
-  phenotypic = c("Aobs", "Alat", "F", "E", "P"),
-  social = c("F", "E", "P"),
-  genetic = c("Aobs", "Alat"),
-  convergence = c("E"))
+  phenotypic = c("Apgs", "Alat", "F", "E", "P"),
+  genetic = c("Apgs", "Alat"),
+  social = c("F"),
+  environmental = c("F", "E", "P"))
 
 .build_model <- function(spec, log) {
   tr <- spec$traits; k <- length(tr)
@@ -26,11 +29,11 @@
   C <- length(cols)
   ci <- function(type) (match(type, types) - 1) * k + seq_len(k)
 
-  delta <- sqrt(spec$variance$A_observed)
+  delta <- sqrt(spec$variance$A_pgs)
   avec <- sqrt(spec$variance$A_latent)
   Rg <- spec$correlation$A
   Re <- spec$correlation$E
-  VAobs <- .diagm(delta) %*% Rg %*% .diagm(delta)
+  VApgs <- .diagm(delta) %*% Rg %*% .diagm(delta)
   VAlat <- .diagm(avec) %*% Rg %*% .diagm(avec)
   st <- spec$stratification
   dvec <- if (strat) st$env_difference else rep(0, k)
@@ -73,6 +76,24 @@
   if (!is.null(vt$f)) { fp <- getf(vt$f, "f"); fm <- fp }
   else { fp <- getf(vt$f_paternal, "f_paternal"); fm <- getf(vt$f_maternal, "f_maternal") }
   if (is.null(fp) || is.null(fm)) return(NULL)
+
+  # a parenting phenotype made only of F gives F no new input each generation:
+  # its variance either dies out or grows without limit, with no equilibrium
+  if (any(fp != 0) || any(fm != 0)) {
+    nonF <- setdiff(cols, cols[ci("F")])
+    onlyF <- rowSums(abs(Vp[, nonF, drop = FALSE])) == 0
+    used <- colSums(abs(rbind(fp, fm))) > 0
+    if (any(onlyF & used)) {
+      what <- if (spec$vt$parenting == "social") "vt: parenting: social" else
+        paste0("the custom parenting phenotype ", paste(rownames(Vp)[onlyF & used], collapse = ", "))
+      .err(log, if (spec$vt$parenting == "custom") "vt$weights" else "vt$parenting",
+           paste0(what, " is made only of the family environment F. A child's F would then be built only ",
+                  "from the parents' F, with no new input, so its variance could never settle: it would die ",
+                  "out or grow without limit over the generations. Use 'environmental' (F + E) to model ",
+                  "transmission of the environmentally caused part of the parents' traits, or 'phenotypic'."))
+      return(NULL)
+    }
+  }
   dimnames(fp) <- dimnames(fm) <- list(tr, rownames(Vp))
 
   # generation-0 variances: VF0 (fixed point) and E (remainder) --------------
@@ -81,7 +102,7 @@
     Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP))
     Es <- sqrt(pmax(Ed, 0))
     Ecov <- .diagm(Es) %*% Re %*% .diagm(Es)
-    Sig <- .comp_cov(list(Aobs = VAobs, Alat = VAlat, F = VF, E = Ecov, P = VP), types, k)
+    Sig <- .comp_cov(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), types, k)
     PP <- Vp %*% Sig %*% t(Vp)
     VFn <- fp %*% PP %*% t(fp) + fm %*% PP %*% t(fm)
     if (any(!is.finite(VFn)) || max(abs(VFn)) > 1e3) break
@@ -94,7 +115,7 @@
   }
   Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP))
   for (j in seq_len(k)) {
-    parts <- c(A_observed = delta[j]^2, A_latent = avec[j]^2, F_implied_by_vt = VF[j, j],
+    parts <- c(A_pgs = delta[j]^2, A_latent = avec[j]^2, F_implied_by_vt = VF[j, j],
                population_env = VP[j, j])
     parts <- parts[parts != 0]
     desc <- paste(sprintf("%s %.3f", names(parts), parts), collapse = ", ")
@@ -106,7 +127,7 @@
   }
   if (.log_has_errors(log)) return(NULL)
   Ecov <- .diagm(sqrt(Ed)) %*% Re %*% .diagm(sqrt(Ed))
-  Sig0 <- .comp_cov(list(Aobs = VAobs, Alat = VAlat, F = VF, E = Ecov, P = VP), types, k)
+  Sig0 <- .comp_cov(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), types, k)
   dimnames(Sig0) <- list(cols, cols)
 
   # mating feasibility at generation 0

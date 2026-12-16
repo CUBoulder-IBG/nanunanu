@@ -3,7 +3,7 @@ traits: [edu, height]
 n_families: 1000
 seed: 42
 variance:
-  A_observed: [0.10, 0.20]
+  A_pgs: [0.10, 0.20]
   A_latent:   [0.30, 0.40]
 correlation:
   A: 0.2
@@ -17,7 +17,7 @@ vt:
 population:
   size: 20000
   generations: 12
-genetics: {n_cv_observed: 500, n_cv_latent: 500}
+genetics: {n_cv_pgs: 500, n_cv_latent: 500}
 gwas:
   n_heldout: 1000
 output:

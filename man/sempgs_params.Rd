@@ -16,7 +16,7 @@ Details.}
 A named list of k x k matrices (k = number of traits): \code{VY},
   \code{VY_parents}, \code{VF}, \code{w}, \code{v}, \code{Omega},
   \code{Gamma}, \code{thetaT}, \code{thetaNT}, \code{thetaLT},
-  \code{thetaLNT}, \code{hapvar_obs}, \code{gc}, \code{gt},
+  \code{thetaLNT}, \code{hapvar_pgs}, \code{gc}, \code{gt},
   \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
   \code{mate_cor} and \code{mu}. Each is explained in words in
   \code{\link{ETFD.PGS-package}} (section "SEM-PGS parameters").

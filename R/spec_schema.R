@@ -5,7 +5,7 @@
 }
 .is_leaf <- function(x) inherits(x, "etfd_leaf")
 
-.phen_keywords <- c("phenotypic", "social", "genetic", "convergence", "custom")
+.phen_keywords <- c("phenotypic", "genetic", "social", "environmental", "custom")
 
 .spec_schema <- function() {
   list(
@@ -17,7 +17,7 @@
     n_families = .leaf("int", 5000L, min = 1),
     seed = .leaf("seed", "random"),
     variance = list(
-      A_observed = .leaf("pertrait", 0, min = 0, max = 1),
+      A_pgs = .leaf("pertrait", 0, min = 0, max = 1),
       A_latent = .leaf("pertrait", 0, min = 0, max = 1)),
     correlation = list(
       A = .leaf("traitcor", 0),
@@ -41,7 +41,7 @@
         distribution = .leaf("choice", "poisson", choices = c("poisson", "fixed")),
         mean = .leaf("num", NULL, min = 0.1, max = 20))),
     genetics = list(
-      n_cv_observed = .leaf("int", 100L, min = 1, max = 1000),
+      n_cv_pgs = .leaf("int", 100L, min = 1, max = 1000),
       n_cv_latent = .leaf("int", 100L, min = 0, max = 1000),
       maf_min = .leaf("num", 0.1, min = 0.001, max = 0.5),
       maf_max = .leaf("num", 0.5, min = 0.001, max = 0.5)),

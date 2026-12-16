@@ -2,7 +2,7 @@ test_that("univariate AM equilibrium matches the classical fixed point", {
   d2 <- 0.4; r <- 0.25; E <- 1 - d2
   k <- 0.5; g <- 0; mu <- r
   for (i in 1:500) { Om <- sqrt(d2) * (k + 2 * g); g <- Om^2 * mu; VY <- 2 * sqrt(d2) * Om + E; mu <- r / VY }
-  f <- write_spec(c("traits: [t]", sprintf("variance: {A_observed: [%f]}", d2),
+  f <- write_spec(c("traits: [t]", sprintf("variance: {A_pgs: [%f]}", d2),
                     sprintf("mating: {r: %f}", r), "genetics: {n_cv_latent: 0}",
                     "population: {generations: 150}"))
   tr <- expected_trajectory(f)
@@ -12,7 +12,7 @@ test_that("univariate AM equilibrium matches the classical fixed point", {
 })
 
 test_that("VT without AM gives VF = 2 f^2 VY in the univariate model", {
-  f <- write_spec(c("traits: [t]", "variance: {A_observed: [0.2], A_latent: [0.3]}",
+  f <- write_spec(c("traits: [t]", "variance: {A_pgs: [0.2], A_latent: [0.3]}",
                     "vt: {f: 0.2}", "population: {generations: 80}"))
   tr <- expected_trajectory(f)
   sm <- tr$summary
@@ -45,7 +45,7 @@ test_that("the general recursion equals the multivariate SEM-PGS recursion", {
     sdv <- sqrt(diag(VY)); mu <- solve(VY) %*% (diag(sdv) %*% R %*% diag(sdv)) %*% solve(VY)
   }
   f <- write_spec(c("traits: [t1, t2]",
-    sprintf("variance: {A_observed: [%f, %f], A_latent: [%f, %f]}", vg[1] * (1 - plat[1]), vg[2] * (1 - plat[2]), vg[1] * plat[1], vg[2] * plat[2]),
+    sprintf("variance: {A_pgs: [%f, %f], A_latent: [%f, %f]}", vg[1] * (1 - plat[1]), vg[2] * (1 - plat[2]), vg[1] * plat[1], vg[2] * plat[2]),
     sprintf("correlation: {A: %f, E: %f}", rg, re),
     "mating: {r: [[0.25, 0.15], [0.05, 0.30]]}", "vt: {f: [[0.1, 0.05], [0.15, 0.2]]}",
     sprintf("population: {generations: %d}", gens)))

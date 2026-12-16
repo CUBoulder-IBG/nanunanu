@@ -15,7 +15,7 @@ references are at the end of this file.
 
 A research tool (also used for the ISG 2027 workshop dataset) that combines
 GeneEvolve-ETFD (extended twin-family pedigrees) with the multivariate SEM-PGS
-simulation (observed and latent causal variants, transmitted/non-transmitted
+simulation (PGS and latent causal variants, transmitted/non-transmitted
 haplotypic PGS). It simulates a population forward in time to (or toward)
 equilibrium under assortative mating (AM), vertical transmission (VT) and
 optional population stratification, then samples study designs from the final
@@ -57,11 +57,11 @@ generations.
 
 ## Model
 
-* Components: A (observed and latent CVs), AA, D, F, S, E, MZ, TW, population
+* Components: A (PGS and latent CVs: A_pgs, A_latent), AA, D, F, S, E, MZ, TW, population
   environment (stratification only), sex main effect. No age main effect.
 * var(Y) = 1 at generation 0 (the base population, before AM or VT effects).
-* CVs: biallelic, MAF ~ U(0.10, 0.50); at most 1,000 observed and 1,000 latent.
-  Same CVs for all traits, effects correlated at rg (same rg for observed and
+* CVs: biallelic, MAF ~ U(0.10, 0.50); at most 1,000 PGS and 1,000 latent.
+  Same CVs for all traits, effects correlated at rg (same rg for PGS and
   latent), standardized so each CV contributes equally in expectation.
   D: separate dominance draws at the same CVs. AA: random pairs of CVs, number
   of pairs = total number of CVs.
@@ -75,8 +75,13 @@ generations.
   (separate male/female paths, all components) and qualitative (fixed angle;
   A, E, F, S). Age and sex together: four basis factors, r = cos(dtheta) cos(dphi).
   Age moderation applies to A, E, F, S. PGS targets A at a stated reference age.
-* VT: up to 3 parenting phenotypes (keywords phenotypic / social / genetic /
-  convergence, or custom weights), same weights for both sexes; separate
+* Phenotype keywords (mating and parenting): phenotypic (all components),
+  genetic (A), social (F only: social homogamy; mating only, because a
+  parenting phenotype made only of F gives F no new input and no equilibrium,
+  which is an error), environmental (F + E [+ P]), custom. Convergence
+  (spouses becoming alike after marriage) is deferred: it needs a
+  spouse-to-spouse path, not a mating phenotype.
+* VT: up to 3 parenting phenotypes (keywords above, or custom weights), same weights for both sexes; separate
   maternal and paternal f matrices entered directly (`f_from_VF()` helper).
   Parenting phenotype evaluated at the parent's age at each child's birth
   (warning when age moderation is on). One proportion sets F from birth vs.
@@ -118,18 +123,24 @@ generations.
 
 ## GWAS and PGS
 
-* `simulate()` saves phased haplotypes at observed and latent CVs (sample,
-  parents, grandparents), true effects, base allele frequencies, the model,
-  and GWAS summary statistics from a held-out sample of unrelated people in
-  the target generation (GWAS on the liability, sex covariate; with and
-  without ancestry adjustment).
-* `make_pgs()`: weights = true (default; exactly the observed-CV genetic
-  value, i.e. the SEM-PGS data-generating model) / direct effects + noise /
-  population GWAS + noise; target R2 in the target generation via calibrated
-  noise; noise correlation across traits; `gwas_adjust` (default FALSE);
-  scaling base (var(dPGS) = 1 in generation 0, k = 1/2), current full PGS, or
-  current haplotypic PGS, with the implied k reported. Outputs dPGS, PGS_Tp,
-  PGS_Tm, PGS_NTp, PGS_NTm for everyone.
+* `A_pgs` sets the quality of the study's PGS (its R-squared in generation 0);
+  `A_latent` is everything it misses. `simulate()` builds this "specified
+  PGS" (the exact genetic value of the PGS CVs: an implementation device, not
+  a perfect-GWAS claim), adds dPGS/PGS_Tp/PGS_Tm/PGS_NTp/PGS_NTm to data.csv
+  and writes its true SEM-PGS parameters to `pgs_truth.csv` (expected, and
+  realized in the sampled families). This is the single source of truth.
+* `simulate()` also saves phased haplotypes at all CVs (sample, parents,
+  grandparents), true effects, base allele frequencies, the model, and GWAS
+  summary statistics from a held-out sample of unrelated people in the target
+  generation (GWAS on the liability, sex covariate; with and without ancestry
+  adjustment).
+* `make_pgs()` builds additional PGS: weights = specified (default; rebuilds
+  the specified PGS, e.g. on another scale) / direct (specified weights +
+  noise) / population (GWAS + noise); target R2 in the target generation via
+  calibrated noise; noise correlation across traits; `gwas_adjust` (default
+  FALSE); scaling base (var(dPGS) = 1 in generation 0, k = 1/2) or current
+  full PGS, with the implied k reported. Outputs dPGS, PGS_Tp, PGS_Tm,
+  PGS_NTp, PGS_NTm for everyone.
 * True SEM-PGS values are defined relative to the PGS actually built:
   delta_PGS = base-population regression of the direct additive genetic value
   on the PGS; latent score = remainder (uncorrelated with the same trait's PGS
@@ -147,8 +158,9 @@ generations.
 
 CSV by default (RDS optional): one row per person (IDs, family, relationship,
 sex, age, population/ancestry, continuous and binary phenotypes, all true
-components, mating and parenting phenotypes); generation-by-generation
-summaries; realized and expected SEM-PGS (and later Cascade) parameters;
+components, mating and parenting phenotypes, specified PGS);
+generation-by-generation summaries; realized (in the sample) and expected
+SEM-PGS (and later Cascade) parameters;
 haplotypes; GWAS summary statistics; CV effects; resolved spec; log.
 Binary traits: one threshold per trait solved for the target-generation
 prevalence and applied to all relatives; realized prevalences reported.
@@ -174,7 +186,7 @@ design-specific checks. Items the algebra cannot project are labelled.
 ## Expectation engine (stage 1 implementation note)
 
 Each person's state is s = (HOp, HOm, HLp, HLm, F, E, P), where HO/HL are
-haplotypic scores of observed/latent CVs (base variance 1/2 per haplotype,
+haplotypic scores of PGS/latent CVs (base variance 1/2 per haplotype,
 cross-trait covariance rg/2). AM: cov(s_father, s_mother) =
 Sigma L' W' M W L Sigma with M = Smm^-1 C Smm^-1 (C = target cross-mate
 covariance of mating phenotypes, Smm their covariance). Offspring:

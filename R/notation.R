@@ -1,6 +1,6 @@
 # Plain-language descriptions of every parameter name that appears in output
 # files and printouts. Used to add a 'description' column to
-# sempgs_parameters.csv and pgs_<label>_truth.csv, so that the files explain
+# pgs_truth.csv and pgs_<label>_truth.csv, so that the files explain
 # themselves. Notation follows Balbona et al. (2021) and Lyu et al. (2026);
 # see ?ETFD.PGS for full references.
 
@@ -29,14 +29,14 @@
                   "assortative mating. Symbol theta_NT in Lyu et al. (2026)."),
   thetaLT = "As thetaT, for the latent genetic score.",
   thetaLNT = "As thetaNT, for the latent genetic score.",
-  hapvar_obs = paste("Variance/covariance of one haplotypic PGS in the offspring generation (k + gc in the notation",
+  hapvar_pgs = paste("Variance/covariance of one haplotypic PGS in the offspring generation (k + gc in the notation",
                      "of Lyu et al. 2026). Larger than its base-population value k under assortative mating."),
   gc = paste("Increase, caused by assortative mating in earlier generations, in the covariance between the two",
              "haplotypic PGS carried by one person (equivalently, in a haplotypic PGS's variance). Zero under random",
              "mating. Symbol g_c ('cis') in Lyu et al. (2026)."),
   gt = paste("Covariance between the father's (row) and the mother's (column) haplotypic PGS, created by assortative",
              "mating between them. Symbol g_t ('trans') in Lyu et al. (2026)."),
-  hapvar_lat = "As hapvar_obs, for the latent genetic score (j + hc).",
+  hapvar_lat = "As hapvar_pgs, for the latent genetic score (j + hc).",
   hc = "As gc, for the latent genetic score. Symbol h_c in Lyu et al. (2026).",
   ht = "As gt, for the latent genetic score. Symbol h_t in Lyu et al. (2026).",
   ic = paste("Covariance, within one person, between a haplotypic latent genetic score (row trait) and a haplotypic",

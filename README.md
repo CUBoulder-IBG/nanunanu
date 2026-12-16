@@ -3,8 +3,8 @@
 Forward-time simulation of family data with polygenic scores, under
 multivariate assortative mating (AM), vertical transmission (VT) and optional
 population stratification. It combines GeneEvolve-ETFD (extended twin-family
-pedigrees) with the multivariate SEM-PGS simulation (observed and latent causal
-variants; transmitted and non-transmitted haplotypic PGS).
+pedigrees) with the multivariate SEM-PGS simulation (a PGS part and a latent part
+of the genetic value; transmitted and non-transmitted haplotypic PGS).
 
 **Status (version 0.1.0, stage 1 of 4).** The core engine, `preview()`,
 the held-out GWAS and `make_pgs()` are implemented and validated, with nuclear
@@ -27,11 +27,17 @@ install.packages("path/to/ETFD.PGS", repos = NULL, type = "source")
 library(ETFD.PGS)
 write_template("my_sim.yml")      # fully commented; edit it
 preview("my_sim.yml")             # instant: checks + what the inputs imply
-sim <- simulate("my_sim.yml")     # runs (validates first)
-pgs  <- make_pgs(sim)             # perfect PGS: the SEM-PGS model as simulated
+sim <- simulate("my_sim.yml")     # runs (validates first); data.csv includes the
+                                  #   specified PGS, pgs_truth.csv its true parameters
 gwas <- make_pgs(sim, weights = "population", r2 = c(0.05, 0.03), label = "gwas")
 gwas                              # summary, true delta/a for THIS PGS, assumption checks
 ```
+
+How good the study's PGS is, is set in the settings file: `A_pgs` is the
+variance it captures in generation 0 (its R-squared there) and `A_latent` the
+genetic variance it misses. This "specified PGS" stands for whatever PGS a
+study has, not for a PGS from a perfect GWAS. `make_pgs()` is only needed for
+PGS with noisy or GWAS-based weights (see `?make_pgs`).
 
 Help pages are written for people new to these models: start with `?ETFD.PGS`
 (overview, glossary, output files), then `?simulate`, `?preview` and
@@ -53,9 +59,9 @@ used throughout:
 
 | Term | Meaning |
 |---|---|
-| PGS | Polygenic score: a weighted sum of a person's alleles at the "observed" causal variants |
+| PGS | Polygenic score: a weighted sum of a person's alleles |
 | Haplotypic PGS, transmitted (T) / non-transmitted (NT) | PGS computed on one genome copy of a parent: the copy the child received (T) or the one it did not (NT); `p` = father, `m` = mother. NT scores can relate to the child's trait only through the family environment ("genetic nurture", Kong et al., 2018) or assortative mating |
-| A_observed, A_latent | Additive genetic variance from causal variants a PGS can capture, and from those it cannot |
+| Specified PGS, `A_pgs`, `A_latent` | The study's PGS, built by `simulate()`. `A_pgs` is the variance it captures in generation 0 (its R-squared there); `A_latent` is the genetic variance it misses. It is not a perfect-GWAS PGS: imperfect weights are represented by `A_latent` |
 | Latent genetic score (LGS) | The part of the additive genetic value the PGS misses |
 | F, vertical transmission (VT), `f` | The part of a child's trait caused by the parents' traits, and the paths `f` that create it |
 | E | Unique environment: everything not shared with relatives (the remainder) |
@@ -75,15 +81,15 @@ row in words, and `?ETFD.PGS` in R has a fuller glossary.
 
 | File | Contents |
 |---|---|
-| `data.csv` | One row per person: IDs, family, role, sex, (population, ancestry), `Y_<trait>`, every true component (`Aobs_`, `Alat_`, `F_`, `E_`, `P_`), mating (`MP_`) and parenting (`PP_`) phenotypes |
-| `sempgs_parameters.csv` | Input values, and expected (analytic) and realized (whole target generation) SEM-PGS parameters, with a plain-language `description` of each row |
+| `data.csv` | One row per person: IDs, family, role, sex, (population, ancestry), `Y_<trait>`, every true component (`Apgs_`, `Alat_`, `F_`, `E_`, `P_`), mating (`MP_`) and parenting (`PP_`) phenotypes, and the specified PGS (`dPGS_`, `PGS_Tp_`, `PGS_Tm_`, `PGS_NTp_`, `PGS_NTm_`) |
+| `pgs_truth.csv` | True SEM-PGS parameters of the specified PGS: expected (analytic) and realized in the sampled families, input values and assumption checks, with a plain-language `description` of each row |
 | `generation_summary.csv` | Means, variances and covariances of all components each generation; target and realized cross-mate correlations |
-| `gwas_sumstats.csv` | Held-out GWAS of each trait on each observed CV (and ancestry-adjusted, with stratification) |
+| `gwas_sumstats.csv` | Held-out GWAS of each trait on each PGS causal variant (and ancestry-adjusted, with stratification) |
 | `cv_effects.csv` | Allele frequencies and true effects of every CV |
-| `haplotypes.rds` | Phased observed- and latent-CV haplotypes (sample, parents, grandparents) used by `make_pgs()` |
+| `haplotypes.rds` | Phased haplotypes at all causal variants (sample, parents, grandparents) used by `make_pgs()` |
 | `resolved_spec.yml` | The full specification actually run, with the seed; re-running it reproduces the run |
 | `log.txt` | What happened each generation, with notes |
-| `pgs_<label>.csv` | Written by `make_pgs()`: `dPGS`, `PGS_Tp`, `PGS_Tm`, `PGS_NTp`, `PGS_NTm` per trait; merge by `ID` |
+| `pgs_<label>.csv` | Written by `make_pgs()` for an additional PGS: `dPGS`, `PGS_Tp`, `PGS_Tm`, `PGS_NTp`, `PGS_NTm` per trait; merge by `ID` |
 | `pgs_<label>_truth.csv` | Written by `make_pgs()`: true SEM-PGS parameters for that PGS (expected and realized in the sample) and assumption checks |
 
 ## Validation

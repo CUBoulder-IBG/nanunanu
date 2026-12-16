@@ -223,16 +223,11 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   data <- .family_table(spec, model, par, tgt, smp)
   gw <- .gwas(tgt, smp$heldout_rows, model, eff)
 
-  # realized and expected SEM-PGS parameters ---------------------------------
-  Qr <- .realized_obs_cov(par, tgt, model, eff)
-  Pr <- sempgs_params(Qr, model$traits)
-  Qe <- .expected_obs_cov(traj)
-  Pe <- sempgs_params(Qe, model$traits)
-  pr <- .params_long(Pr, "realized"); pe <- .params_long(Pe, "expected")
-  params <- merge(pe[, c("parameter", "row", "col", "value")], pr[, c("parameter", "row", "col", "value")],
-                  by = c("parameter", "row", "col"), suffixes = c("_expected", "_realized"), sort = FALSE)
-  inputs <- .input_params(model)
-  params <- .describe_params(rbind(inputs, params))
+  # the specified PGS and its true SEM-PGS parameters --------------------------
+  hb <- .hap_bundle(gp, par, tgt, smp, eff, model)
+  pg <- .build_pgs(hb, data, gw, "specified", label = "")
+  data <- merge(data, pg$scores, by = "ID", all.x = TRUE, sort = FALSE)
+  truth <- pg$truth
 
   # write -------------------------------------------------------------------
   fmt <- spec$output$format
@@ -240,18 +235,18 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   files$data <- .write_table(data, file.path(dir, "data"), fmt)
   gs <- do.call(rbind, summ)
   files$generation_summary <- .write_table(gs, file.path(dir, "generation_summary"), "csv")
-  files$parameters <- .write_table(params, file.path(dir, "sempgs_parameters"), "csv")
+  files$truth <- .write_table(truth, file.path(dir, "pgs_truth"), "csv")
   files$gwas <- .write_table(gw, file.path(dir, "gwas_sumstats"), "csv")
   files$effects <- .write_table(.effects_table(eff, model), file.path(dir, "cv_effects"), "csv")
   if (spec$output$save_haplotypes) {
     files$haplotypes <- file.path(dir, "haplotypes.rds")
-    saveRDS(.hap_bundle(gp, par, tgt, smp, eff, model), files$haplotypes)
+    saveRDS(hb, files$haplotypes)
   }
   el <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   logl <- c(logl, sprintf("finished in %.1f seconds", el))
   writeLines(logl, logf); files$log <- logf
   list(directory = normalizePath(dir), files = files, seed = seed, elapsed = el,
-       n_people = nrow(data), parameters = params)
+       n_people = nrow(data), truth = truth, diagnostics = pg$info$diagnostics)
 }
 
 # Nuclear-family sample (stage 1 design) --------------------------------------
@@ -329,43 +324,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   g[order(g$trait, g$cv), ]
 }
 
-# Realized trio observables in the full target generation ---------------------
-.realized_obs_cov <- function(par, tgt, model, eff) {
-  fr <- tgt$father_row; mr <- tgt$mother_row
-  sc <- function(H, A) if (is.null(H) || nrow(A) == 0) matrix(0, length(fr), model$k) else score_haps_cpp(H, A)
-  ao <- eff$obs$alpha; al <- eff$lat$alpha
-  Tp <- sc(tgt$Hop, ao); Tm <- sc(tgt$Hom, ao)
-  Gf <- sc(par$Hop, ao) + sc(par$Hom, ao)
-  NTp <- Gf[fr, , drop = FALSE] - Tp; NTm <- Gf[mr, , drop = FALSE] - Tm
-  if (eff$lat$M > 0) {
-    LTp <- sc(tgt$Hlp, al); LTm <- sc(tgt$Hlm, al)
-    Gl <- sc(par$Hlp, al) + sc(par$Hlm, al)
-    LNTp <- Gl[fr, , drop = FALSE] - LTp; LNTm <- Gl[mr, , drop = FALSE] - LTm
-  } else {
-    LTp <- LTm <- LNTp <- LNTm <- matrix(0, tgt$n, model$k)
-  }
-  Fi <- (match("F", model$types) - 1) * model$k + seq_len(model$k)
-  vars <- list(Yo = tgt$Y, Yf = par$Y[fr, , drop = FALSE], Ym = par$Y[mr, , drop = FALSE],
-               Fo = tgt$comp[, Fi, drop = FALSE], Tp = Tp, Tm = Tm, NTp = NTp, NTm = NTm,
-               LTp = LTp, LTm = LTm, LNTp = LNTp, LNTm = LNTm)
-  X <- do.call(cbind, vars)
-  colnames(X) <- unlist(lapply(names(vars), function(n) paste0(n, "_", model$traits)))
-  Q <- .pcov(X)
-  Q
-}
 
-.input_params <- function(model) {
-  tr <- model$traits
-  mk <- function(M, nm, rn = tr, cn = tr) {
-    data.frame(parameter = nm, row = rep(rn, ncol(M)), col = rep(cn, each = nrow(M)),
-               value_expected = as.vector(M), value_realized = NA_real_)
-  }
-  rbind(mk(.diagm(model$delta), "delta"), mk(.diagm(model$a), "a"),
-        mk(model$Rg / 2, "k"), mk(model$Rg / 2, "j"),
-        mk(model$fp, "f_paternal", tr, colnames(model$fp)),
-        mk(model$fm, "f_maternal", tr, colnames(model$fm)),
-        mk(model$R, "r_mate_target", rownames(model$R), colnames(model$R)))
-}
 
 .effects_table <- function(eff, model) {
   mk <- function(set, nm) {
@@ -375,7 +334,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
     al <- set$alpha; colnames(al) <- paste0("alpha_", model$traits)
     cbind(d, al)
   }
-  rbind(mk(eff$obs, "observed"), mk(eff$lat, "latent"))
+  rbind(mk(eff$obs, "pgs"), mk(eff$lat, "latent"))
 }
 
 # Everything make_pgs() needs: observed- and latent-CV haplotypes for the

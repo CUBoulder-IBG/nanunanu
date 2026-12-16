@@ -1,11 +1,11 @@
 small_spec <- function(dir, extra = character(0)) {
   write_spec(c("traits: [a, b]", "n_families: 300", "seed: 11",
-               "variance: {A_observed: [0.2, 0.1], A_latent: [0.3, 0.3]}",
+               "variance: {A_pgs: [0.2, 0.1], A_latent: [0.3, 0.3]}",
                "correlation: {A: 0.2}",
                "mating: {r: [[0.3, 0.1], [0.05, 0.2]]}",
                "vt: {f: [[0.1, 0.0], [0.05, 0.1]]}",
                "population: {size: 2000, generations: 4}",
-               "genetics: {n_cv_observed: 50, n_cv_latent: 50}",
+               "genetics: {n_cv_pgs: 50, n_cv_latent: 50}",
                "gwas: {n_heldout: 500}",
                sprintf("output: {directory: '%s', overwrite: true}", dir), extra))
 }
@@ -25,9 +25,9 @@ test_that("a small simulation runs end to end and is internally consistent", {
   r <- sim$replicates[[1]]
   d <- data.table::fread(r$files$data)
   expect_equal(length(unique(d$Famid)), 300)
-  expect_true(all(c("Y_a", "Y_b", "Aobs_a", "Alat_b", "F_a", "E_b", "MP_a", "PP_b") %in% names(d)))
+  expect_true(all(c("Y_a", "Y_b", "Apgs_a", "Alat_b", "F_a", "E_b", "MP_a", "PP_b") %in% names(d)))
   # components add up to the phenotype
-  expect_equal(d$Y_a, d$Aobs_a + d$Alat_a + d$F_a + d$E_a, tolerance = 1e-10)
+  expect_equal(d$Y_a, d$Apgs_a + d$Alat_a + d$F_a + d$E_a, tolerance = 1e-10)
   gs <- data.table::fread(r$files$generation_summary)
   # exact population size every generation (before the final enlargement)
   N <- gs[statistic == "N"]$value
@@ -54,7 +54,7 @@ test_that("make_pgs hits the target R2 and the haplotypic scores add up", {
   # father's genotype score = his transmitted + non-transmitted haplotypic scores
   fa <- d[match(kids$Father.ID, d$ID)]
   expect_equal(fa$dPGS_pop_a, kids$PGS_Tp_pop_a + kids$PGS_NTp_pop_a, tolerance = 1e-10)
-  pt <- make_pgs(dir, weights = "true", write = FALSE)
+  pt <- make_pgs(dir, weights = "specified", write = FALSE)
   expect_equal(unname(diag(pt$info$k)), c(0.5, 0.5), tolerance = 1e-10)
   expect_error(make_pgs(dir, weights = "direct", r2 = c(0.99, 0.5)), "higher than these weights can reach")
 })
@@ -62,7 +62,7 @@ test_that("make_pgs hits the target R2 and the haplotypic scores add up", {
 test_that("the output directory is protected unless overwrite is set", {
   dir <- file.path(tempdir(), "etfd_test2")
   dir.create(dir, showWarnings = FALSE); writeLines("x", file.path(dir, "keep.txt"))
-  f <- write_spec(c("traits: [a]", "variance: {A_observed: [0.2]}", "population: {size: 500, generations: 2}",
+  f <- write_spec(c("traits: [a]", "variance: {A_pgs: [0.2]}", "population: {size: 500, generations: 2}",
                     "n_families: 50", "gwas: {n_heldout: 100}", sprintf("output: {directory: '%s'}", dir)))
   expect_error(simulate(f, quiet = TRUE), "already exists and is not empty")
   expect_error(simulate(f, quiet = TRUE, overwirte = TRUE), "Unknown argument")
@@ -73,14 +73,14 @@ test_that("the output directory is protected unless overwrite is set", {
 test_that("stratification: unadjusted GWAS errors track allele-frequency differences", {
   dir <- file.path(tempdir(), "etfd_test3")
   f <- write_spec(c("traits: [a]", "n_families: 300", "seed: 5",
-                    "variance: {A_observed: [0.2], A_latent: [0.2]}",
+                    "variance: {A_pgs: [0.2], A_latent: [0.2]}",
                     "population: {size: 4000, generations: 3}",
-                    "genetics: {n_cv_observed: 200, n_cv_latent: 50}",
+                    "genetics: {n_cv_pgs: 200, n_cv_latent: 50}",
                     "stratification: {enabled: true, fst: 0.1, env_difference: [1.0]}",
                     "gwas: {n_heldout: 2000}", sprintf("output: {directory: '%s', overwrite: true}", dir)))
   sim <- simulate(f, quiet = TRUE)
   gw <- data.table::fread(file.path(dir, "gwas_sumstats.csv"))
-  ef <- data.table::fread(file.path(dir, "cv_effects.csv"))[set == "observed"]
+  ef <- data.table::fread(file.path(dir, "cv_effects.csv"))[set == "pgs"]
   fd <- ef$freq_pop1 - ef$freq_pop2
   expect_gt(cor(gw$beta - ef$alpha_a * sqrt(0.2), fd), 0.3)
   expect_lt(abs(cor(gw$beta_adj - ef$alpha_a * sqrt(0.2), fd)), 0.2)

@@ -17,7 +17,7 @@ test_that("all problems are reported together with line numbers and suggestions"
 })
 
 test_that("negative implied E is an error that names the parts", {
-  f <- write_spec(c("traits: [a]", "variance: {A_observed: [0.5], A_latent: [0.45]}", "vt: {f: 0.3}"))
+  f <- write_spec(c("traits: [a]", "variance: {A_pgs: [0.5], A_latent: [0.45]}", "vt: {f: 0.3}"))
   e <- tryCatch(read_spec(f), error = conditionMessage)
   expect_match(e, "implied var\\(E\\) for trait 'a' is -0")
   expect_match(e, "F_implied_by_vt")
@@ -36,7 +36,7 @@ test_that("traits are required and validated", {
 })
 
 test_that("overrides are applied and validated", {
-  f <- write_spec(c("traits: [a]", "variance: {A_observed: [0.2]}"))
+  f <- write_spec(c("traits: [a]", "variance: {A_pgs: [0.2]}"))
   s <- read_spec(f, override = list(population = list(size = 500)))
   expect_equal(s$population$size, 500L)
   expect_error(read_spec(f, override = list(mating = list(rr = 1))), "override \\(mating: rr\\)")
@@ -52,7 +52,7 @@ test_that("cross-trait correlations accept 1 or 3 values", {
 })
 
 test_that("an infeasible mating target is caught before running", {
-  f <- write_spec(c("traits: [a, b]", "variance: {A_observed: [0.3, 0.3]}",
+  f <- write_spec(c("traits: [a, b]", "variance: {A_pgs: [0.3, 0.3]}",
                     "mating: {r: [[0.9, 0.9], [0.9, 0.9]]}"))
   expect_error(read_spec(f), "impossible")
 })
@@ -60,9 +60,9 @@ test_that("an infeasible mating target is caught before running", {
 test_that("YAML yes/no words as trait names give a clear message; mixed numeric lists parse", {
   f <- write_spec(c("traits: [x, y]"))
   expect_error(read_spec(f), "read as TRUE/FALSE")
-  f2 <- write_spec(c("traits: [x, z]", "variance: {A_observed: [0, 0.2], A_latent: [0.3, 0.3]}"))
+  f2 <- write_spec(c("traits: [x, z]", "variance: {A_pgs: [0, 0.2], A_latent: [0.3, 0.3]}"))
   s <- read_spec(f2)
-  expect_equal(s$variance$A_observed, c(0, 0.2))
+  expect_equal(s$variance$A_pgs, c(0, 0.2))
 })
 
 test_that("resolved_spec.yml can be read back (run_info is ignored, seed is the one used)", {

@@ -241,6 +241,9 @@ read_spec <- function(file, override = NULL) {
 # ---------------------------------------------------------------------------
 # Unknown keys
 
+# Settings renamed in earlier versions, so old files get a clear message.
+.renamed_keys <- c(A_observed = "A_pgs", n_cv_observed = "n_cv_pgs")
+
 .check_keys <- function(x, schema, prefix, log) {
   for (nm in names(x)) {
     p <- c(prefix, nm); ps <- paste(p, collapse = "$")
@@ -248,6 +251,10 @@ read_spec <- function(file, override = NULL) {
       if (nm %in% c("TRUE", "FALSE")) {
         .err(log, ps, paste0("a key was read as ", nm, ": YAML treats keys such as y, n, yes, no, on and off as true/false. ",
                              "Valid keys here: ", paste(names(schema), collapse = ", ")))
+        next
+      }
+      if (nm %in% names(.renamed_keys)) {
+        .err(log, ps, paste0("'", nm, "' has been renamed '", .renamed_keys[[nm]], "'"))
         next
       }
       .err(log, ps, paste0("unknown key '", nm, "'", .suggest(nm, schema, prefix)))
@@ -347,6 +354,10 @@ read_spec <- function(file, override = NULL) {
       if (!val %in% sch$choices) {
         d <- utils::adist(val, sch$choices)[1, ]
         sug <- if (min(d) <= 3) paste0(" Did you mean '", sch$choices[which.min(d)], "'?") else ""
+        if (identical(val, "convergence"))
+          sug <- paste0(" 'convergence' was removed: true convergence (spouses becoming alike after marriage) ",
+                        "needs a spouse-to-spouse path and is planned for a later version. What it used to ",
+                        "do (sorting on E) can be set with custom weights.")
         return(bad(paste0("'", val, "' is not allowed; use one of: ",
                           paste(sch$choices, collapse = ", "), ".", sug)))
       }
@@ -452,8 +463,8 @@ read_spec <- function(file, override = NULL) {
 
   g <- spec$genetics
   if (g$maf_min > g$maf_max) .err(log, "genetics$maf_min", "must not be larger than maf_max")
-  if (any(spec$variance$A_observed > 0) && g$n_cv_observed < k)
-    .err(log, "genetics$n_cv_observed", paste0("must be at least the number of traits (", k, ")"))
+  if (any(spec$variance$A_pgs > 0) && g$n_cv_pgs < k)
+    .err(log, "genetics$n_cv_pgs", paste0("must be at least the number of traits (", k, ")"))
   if (any(spec$variance$A_latent > 0) && g$n_cv_latent < k)
     .err(log, "genetics$n_cv_latent", paste0("must be at least the number of traits (", k, ") when A_latent > 0"))
 

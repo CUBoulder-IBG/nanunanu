@@ -34,8 +34,9 @@ The report has six parts:
     your file and therefore take their default values, so that nothing
     happens silently.
   \item \strong{Generation-0 variance decomposition.} How each trait's
-    variance (1 in generation 0) divides into the observed and latent
-    additive genetic components, the family environment implied by the
+    variance (1 in generation 0) divides into the additive genetic variance
+    captured by the PGS (\code{A_pgs}) and the rest (\code{A_latent}),
+    the family environment implied by the
     vertical-transmission paths, the population environment (with
     stratification) and the unique environment (the remainder). Also the
     phenotypic correlations between traits.

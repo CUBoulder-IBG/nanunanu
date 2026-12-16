@@ -3,7 +3,7 @@ traits: [edu, height]
 n_families: 1000
 seed: 42
 variance:
-  A_observed: [0.10, 0.20]
+  A_pgs: [0.10, 0.20]
   A_latent:   [0.30, 0.40]
 correlation:
   A: 0.2

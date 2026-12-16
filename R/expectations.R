@@ -27,8 +27,8 @@
   cidx <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
   gidx <- function(gs) (match(gs, gsets) - 1) * k + seq_len(k)
   L <- matrix(0, model$C, S)
-  L[cidx("Aobs"), sidx("HOp")] <- .diagm(model$delta)
-  L[cidx("Aobs"), sidx("HOm")] <- .diagm(model$delta)
+  L[cidx("Apgs"), sidx("HOp")] <- .diagm(model$delta)
+  L[cidx("Apgs"), sidx("HOm")] <- .diagm(model$delta)
   L[cidx("Alat"), sidx("HLp")] <- .diagm(model$a)
   L[cidx("Alat"), sidx("HLm")] <- .diagm(model$a)
   L[cidx("F"), sidx("F")] <- diag(k)
@@ -95,7 +95,7 @@
 #' @details
 #' The calculation follows each person's "state": the genetic value carried
 #' on each of their two haplotypes (genome copies), separately for the
-#' observed and latent causal variants; the family environment; the unique
+#' PGS and latent causal variants; the family environment; the unique
 #' environment; and, with stratification, the population environment. The
 #' expected covariance matrix of the state is updated one generation at a
 #' time with two steps:
@@ -116,8 +116,8 @@
 #' around these expectations. With population stratification the calculation
 #' treats the population as one group, so it is approximate.
 #'
-#' The expected SEM-PGS parameters in \code{sempgs_parameters.csv} come from
-#' this calculation. It generalizes the expectations derived by path tracing
+#' The expected SEM-PGS parameters in \code{pgs_truth.csv} come from this
+#' calculation. It generalizes the expectations derived by path tracing
 #' in Lyu et al. (2026), and does not assume that equilibrium has been
 #' reached.
 #'
@@ -129,8 +129,8 @@
 #' \describe{
 #'   \item{\code{summary}}{A data frame with one row per generation and trait:
 #'     expected total variance of the trait (\code{VY}); additive genetic
-#'     variance (\code{VA}) and the part of it from observed causal variants
-#'     (\code{VAobs}); variance of the family environment created by vertical
+#'     variance (\code{VA}) and the part of it captured by the specified PGS
+#'     (\code{VApgs}); variance of the family environment created by vertical
 #'     transmission (\code{VF}); the covariance between additive genetic value
 #'     and family environment (\code{covAF}); heritability (\code{h2} = VA /
 #'     VY); and further columns.}
@@ -191,15 +191,15 @@ expected_trajectory <- function(spec, generations = NULL) {
     Sig <- sigs[[g]]
     Sc <- st$L %*% Sig %*% t(st$L)
     VY <- st$LyS %*% Sig %*% t(st$LyS)
-    ia <- c(st$cidx("Aobs"), st$cidx("Alat"))
-    A <- Sc[st$cidx("Aobs"), st$cidx("Aobs"), drop = FALSE] + Sc[st$cidx("Alat"), st$cidx("Alat"), drop = FALSE] +
-      Sc[st$cidx("Aobs"), st$cidx("Alat"), drop = FALSE] + Sc[st$cidx("Alat"), st$cidx("Aobs"), drop = FALSE]
+    ia <- c(st$cidx("Apgs"), st$cidx("Alat"))
+    A <- Sc[st$cidx("Apgs"), st$cidx("Apgs"), drop = FALSE] + Sc[st$cidx("Alat"), st$cidx("Alat"), drop = FALSE] +
+      Sc[st$cidx("Apgs"), st$cidx("Alat"), drop = FALSE] + Sc[st$cidx("Alat"), st$cidx("Apgs"), drop = FALSE]
     VF <- Sc[st$cidx("F"), st$cidx("F"), drop = FALSE]
-    Fa <- Sc[st$cidx("F"), st$cidx("Aobs"), drop = FALSE] + Sc[st$cidx("F"), st$cidx("Alat"), drop = FALSE]
+    Fa <- Sc[st$cidx("F"), st$cidx("Apgs"), drop = FALSE] + Sc[st$cidx("F"), st$cidx("Alat"), drop = FALSE]
     for (j in seq_len(k)) {
       rows[[length(rows) + 1]] <- data.frame(generation = g - 1, trait = tr[j],
         VY = VY[j, j], VA = A[j, j], VF = VF[j, j], covAF = Fa[j, j],
-        h2 = A[j, j] / VY[j, j], VAobs = Sc[st$cidx("Aobs")[j], st$cidx("Aobs")[j]])
+        h2 = A[j, j] / VY[j, j], VApgs = Sc[st$cidx("Apgs")[j], st$cidx("Apgs")[j]])
     }
   }
   out <- do.call(rbind, rows)
@@ -283,7 +283,7 @@ expected_trajectory <- function(spec, generations = NULL) {
 #' @return A named list of k x k matrices (k = number of traits): \code{VY},
 #'   \code{VY_parents}, \code{VF}, \code{w}, \code{v}, \code{Omega},
 #'   \code{Gamma}, \code{thetaT}, \code{thetaNT}, \code{thetaLT},
-#'   \code{thetaLNT}, \code{hapvar_obs}, \code{gc}, \code{gt},
+#'   \code{thetaLNT}, \code{hapvar_pgs}, \code{gc}, \code{gt},
 #'   \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
 #'   \code{mate_cor} and \code{mu}. Each is explained in words in
 #'   \code{\link{ETFD.PGS-package}} (section "SEM-PGS parameters").
@@ -304,7 +304,7 @@ sempgs_params <- function(Q, traits) {
     thetaNT = g("Yo", "NTp") + g("Yo", "NTm"),
     thetaLT = g("Yo", "LTp") + g("Yo", "LTm"),
     thetaLNT = g("Yo", "LNTp") + g("Yo", "LNTm"),
-    hapvar_obs = (g("Tp", "Tp") + g("Tm", "Tm") + g("NTp", "NTp") + g("NTm", "NTm")) / 4,
+    hapvar_pgs = (g("Tp", "Tp") + g("Tm", "Tm") + g("NTp", "NTp") + g("NTm", "NTm")) / 4,
     gc = sym((g("Tp", "NTp") + g("Tm", "NTm"))) / 2,
     gt = (g("Tp", "Tm") + g("Tp", "NTm") + g("NTp", "Tm") + g("NTp", "NTm")) / 4,
     hapvar_lat = (g("LTp", "LTp") + g("LTm", "LTm") + g("LNTp", "LNTp") + g("LNTm", "LNTm")) / 4,

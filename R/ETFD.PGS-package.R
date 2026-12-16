@@ -53,7 +53,7 @@
 #'     variant and for each of a person's two genome copies (no linkage
 #'     disequilibrium; Hardy-Weinberg proportions). Variances are scaled so that
 #'     every trait has variance 1 in generation 0, and the variance components
-#'     you enter (for example \code{A_observed: 0.2}) are proportions of that
+#'     you enter (for example \code{A_pgs: 0.2}) are proportions of that
 #'     variance. Generation 0 is the reference point of the SEM-PGS model: a
 #'     population not yet affected by assortative mating or vertical
 #'     transmission.
@@ -94,13 +94,16 @@
 #'     effect: the part of a trait that is passed on genetically on average.
 #'     Its variance divided by the trait's variance is the (narrow-sense)
 #'     heritability, h2.}
-#'   \item{Observed CVs, A_observed (Aobs)}{The CVs that a polygenic score can
-#'     "see". \code{A_observed} is the proportion of the trait's variance in
-#'     generation 0 due to them. A PGS built from their true effects (the
-#'     default of \code{\link{make_pgs}}) captures exactly this component.}
-#'   \item{Latent CVs, A_latent (Alat)}{CVs that no PGS uses: the part of the
-#'     additive genetic variance that a PGS misses. Observed and latent CVs have
-#'     the same cross-trait genetic correlation.}
+#'   \item{A_pgs (Apgs) and the specified PGS}{\code{A_pgs} is the proportion
+#'     of the trait's variance in generation 0 captured by the study's polygenic
+#'     score, the "specified PGS": its R-squared in generation 0. It sets how
+#'     good the PGS is. \code{\link{simulate}} builds this PGS and adds it to
+#'     the data. It does not represent a perfect GWAS: imperfect weights are
+#'     represented by \code{A_latent}. Internally it is the genetic value of
+#'     one set of causal variants (the "PGS CVs").}
+#'   \item{A_latent (Alat)}{The additive genetic variance the PGS misses,
+#'     carried by a second set of causal variants (the latent CVs). The two
+#'     sets have the same cross-trait genetic correlation.}
 #'   \item{Genetic correlation (rg)}{The correlation between two traits'
 #'     additive genetic values, arising when the same variants affect both
 #'     traits (pleiotropy). Entered as \code{correlation: A}.}
@@ -133,20 +136,26 @@
 #'     also inflates genetic correlations between traits (Border et al., 2022).}
 #'   \item{Mating phenotype}{What people actually sort on when choosing a
 #'     spouse. By default it is the trait itself (\code{phenotypic}); it can
-#'     also be the additive genetic value only (\code{genetic}), the
-#'     environmental components only (\code{social}: F + E, plus P with
-#'     stratification), the unique environment only (\code{convergence}), or a
-#'     custom weighted combination of components.}
+#'     also be the additive genetic value only (\code{genetic}), the family
+#'     environment only (\code{social}: social homogamy, sorting on the
+#'     environment people were raised in; Keller et al., 2009), all the
+#'     environmental components (\code{environmental}: F + E, plus P with
+#'     stratification), or a custom weighted combination of components.}
 #'   \item{Parenting phenotype}{The parental characteristic that shapes the
-#'     child's family environment (same choices as the mating phenotype).}
+#'     child's family environment: the same choices as the mating phenotype,
+#'     except \code{social}. A child's F built only from the parents' F would
+#'     get no new input each generation, so its variance could never settle (it
+#'     would die out or grow without limit); the package reports this as an
+#'     error. \code{environmental} models transmission of the environmentally
+#'     caused part of the parents' traits.}
 #'   \item{Copath (mu)}{A way to describe assortative mating in path models:
 #'     the spouses' traits are linked by a matrix mu chosen so that the
 #'     covariance between husbands' and wives' traits equals
 #'     VY_male x mu x VY_female (Cloninger, 1980). The effects of mating on all
 #'     other variables follow from the selection formula of Aitken (1934).}
-#'   \item{Polygenic score (PGS)}{A weighted sum of a person's alleles at the
-#'     observed CVs: an estimate of their genetic predisposition. \code{dPGS}
-#'     is the full score (both genome copies).}
+#'   \item{Polygenic score (PGS)}{A weighted sum of a person's alleles: an
+#'     estimate of their genetic predisposition. \code{dPGS} is the full score
+#'     (both genome copies).}
 #'   \item{Transmitted (T) and non-transmitted (NT) haplotypic PGS}{A parent
 #'     passes one of their two haplotypes to the child. The PGS computed on the
 #'     haplotype the child received is the transmitted score (\code{PGS_Tp}
@@ -214,7 +223,7 @@
 #'     (gt, "trans"). Both are 0 under random mating.}
 #'   \item{hc, ht, ic}{The same for latent scores (hc, ht), and between a
 #'     latent score and a PGS within a person (ic).}
-#'   \item{hapvar_obs, hapvar_lat}{Variance of one haplotypic PGS (k + gc) or
+#'   \item{hapvar_pgs, hapvar_lat}{Variance of one haplotypic PGS (k + gc) or
 #'     latent score (j + hc) in the offspring generation.}
 #'   \item{VY, VY_parents, VF}{Phenotypic (co)variance in offspring and
 #'     parents, and family-environment (co)variance.}
@@ -227,16 +236,21 @@
 #'   \item{\code{data.csv}}{One row per sampled person (parents and children
 #'     of each family): IDs, family, role, generation, sex (\code{male}),
 #'     population and ancestry (with stratification), each trait (\code{Y_}),
-#'     each true component (\code{Aobs_}, \code{Alat_}, \code{F_}, \code{E_},
+#'     each true component (\code{Apgs_}, \code{Alat_}, \code{F_}, \code{E_},
 #'     and \code{P_} with stratification), and the mating (\code{MP_}) and
-#'     parenting (\code{PP_}) phenotypes. The parents' \code{Father.ID} and
-#'     \code{Mother.ID} point to the grandparents, who are not rows in this
-#'     design but whose genomes are kept for \code{make_pgs}.}
-#'   \item{\code{sempgs_parameters.csv}}{True SEM-PGS parameters (see above)
-#'     for the PGS that captures exactly the observed CVs: the input values,
-#'     the expected values (\code{value_expected}), and realized values
-#'     computed in the WHOLE target generation (\code{value_realized}), with a
-#'     \code{description} of each row.}
+#'     parenting (\code{PP_}) phenotypes, and the specified PGS: \code{dPGS_},
+#'     \code{PGS_Tp_}, \code{PGS_Tm_}, \code{PGS_NTp_} and \code{PGS_NTm_}
+#'     for each trait (scaled so dPGS has variance 1 in generation 0). The
+#'     parents' \code{Father.ID} and \code{Mother.ID} point to the
+#'     grandparents, who are not rows in this design but whose genomes are kept
+#'     so the parents' haplotypic PGS can be computed.}
+#'   \item{\code{pgs_truth.csv}}{The true SEM-PGS parameters (see above) for
+#'     the specified PGS: \code{expected} (from algebra) and
+#'     \code{realized_sample} (computed in the sampled families, the values a
+#'     perfect estimator would recover from this sample), with a
+#'     \code{description} of each row, the input values and the assumption
+#'     checks. \code{\link{make_pgs}} writes the same table for any other PGS
+#'     (\code{pgs_<label>_truth.csv}).}
 #'   \item{\code{generation_summary.csv}}{Means, variances and covariances of
 #'     every component in every generation; spousal correlations (target and
 #'     achieved).}

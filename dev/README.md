@@ -5,7 +5,7 @@ These scripts check that the simulation does what the algebra says it should.
 2021; Lyu et al., 2026), such as `thetaNT` or `gc`; see the "Key terms" table
 in the main README.md, or `?ETFD.PGS`, for what each one means. "Expected"
 values come from the package's exact recursion; "realized" values are measured
-in simulated populations. A z-score is (mean realized - expected) / (standard
+in the sampled families of each simulated population (`pgs_truth.csv`). A z-score is (mean realized - expected) / (standard
 error across replicates); with no bias, about 1 in 370 should exceed 3 in
 absolute value by chance.
 
@@ -18,5 +18,8 @@ absolute value by chance.
     haplotypic variances run about 0.5% below expectation (finite-locus effect).
   - `mc_bivariate_am_vt_1000cv.yml` (500 + 500 CVs): 0 with |z| > 3; all
     within 0.25%.
-  - `mc_custom_phenotypes.yml` (custom mating phenotypes, social parenting
+  - `mc_custom_phenotypes.yml` (custom mating phenotypes, environmental parenting
     phenotype, different maternal and paternal f): 0 with |z| > 2.5.
+  After realized values moved to the sampled families (1,000 families per
+  replicate): `mc_bivariate_am_vt.yml`, 40 replicates, 84 quantities, largest
+  |z| = 2.34.
