@@ -1,9 +1,9 @@
 # Specification schema: every allowed key, its type and its default ----------
 
 .leaf <- function(type, default = NULL, ...) {
-  structure(list(type = type, default = default, ...), class = "etfd_leaf")
+  structure(list(type = type, default = default, ...), class = "nanunanu_leaf")
 }
-.is_leaf <- function(x) inherits(x, "etfd_leaf")
+.is_leaf <- function(x) inherits(x, "nanunanu_leaf")
 
 .phen_keywords <- c("phenotypic", "genetic", "social", "environmental", "custom")
 
@@ -127,7 +127,7 @@
     gwas = list(
       n_heldout = .leaf("int", 20000L, min = 100)),
     output = list(
-      directory = .leaf("string", "etfd_pgs_output"),
+      directory = .leaf("string", "nanunanu_output"),
       format = .leaf("choice", "csv", choices = c("csv", "csv.gz", "rds")),
       save_haplotypes = .leaf("bool", TRUE),
       pihat = .leaf("bool", TRUE),

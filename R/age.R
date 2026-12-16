@@ -46,7 +46,7 @@
     bad <- which(m0 < 0 | minf < 0)
     if (length(bad))
       .err(log, paste0("age$variance_ratio_young$", .age_ratio_key[[ty]]),
-           sprintf("a ratio of %g implies a negative variance at %s (the variance changes with age along the same curve as the rotation; see ?ETFD.PGS, 'Age moderation'). Use a ratio closer to 1.",
+           sprintf("a ratio of %g implies a negative variance at %s (the variance changes with age along the same curve as the rotation; see ?nanunanu, 'Age moderation'). Use a ratio closer to 1.",
                    r[bad[1]], if (m0[bad[1]] < 0) "birth" else "old age"))
   }
   if (.log_has_errors(log)) return(NULL)

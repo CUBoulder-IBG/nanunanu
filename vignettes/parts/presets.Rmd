@@ -1,0 +1,85 @@
+```{r pr-setup, include = FALSE}
+library(nanunanu)
+pr_list <- list_presets()
+pr_dir <- system.file("presets", package = "nanunanu")
+pr_groups <- list(
+  "Baselines: assortative mating and vertical transmission" =
+    c("classical_baseline", "am_only", "genetic_nurture", "sempgs_univariate"),
+  "Kinds of assortative mating" = c("social_homogamy", "strong_am_modest_pgs", "cross_trait_am"),
+  "Several traits" = "sempgs_bivariate",
+  "Population history and structure" = c("not_at_equilibrium", "stratification", "admixture"),
+  "Family designs" = c("trio_quad", "trio_quad_avuncular", "twins_am_vt", "cascade_etfd",
+                       "etfd_measured", "adoption_placement"),
+  "Sex and age" = c("sex_limitation", "age_moderation", "etfd_age"),
+  "Genetic architecture and binary traits" = c("dominance_epistasis", "binary_disease"))
+rest <- setdiff(pr_list$name, unlist(pr_groups))
+if (length(rest)) pr_groups[["Other presets"]] <- rest
+
+# the reference lines of a preset's header, and its settings without the
+# header, title and description
+pr_parts <- function(name) {
+  l <- readLines(file.path(pr_dir, paste0(name, ".yml")))
+  r1 <- grep("^# Reference:", l)
+  ref <- character(0)
+  if (length(r1)) {
+    r2 <- r1
+    while (r2 < length(l) && grepl("^# \\S", l[r2 + 1])) r2 <- r2 + 1
+    ref <- paste(sub("^# ?", "", l[r1:r2]), collapse = " ")
+    ref <- sub("^Reference: ", "", ref)
+  }
+  y <- yaml::read_yaml(file.path(pr_dir, paste0(name, ".yml")))
+  body <- l[!grepl("^#", l)]
+  # drop title and the folded description block
+  out <- character(0); skip <- FALSE
+  for (x in body) {
+    if (grepl("^title:", x)) next
+    if (grepl("^description:", x)) { skip <- TRUE; next }
+    if (skip && grepl("^\\s", x)) next
+    skip <- FALSE
+    out <- c(out, x)
+  }
+  list(title = y$title, description = y$description, ref = ref, settings = out)
+}
+pr_section <- function(name) {
+  p <- pr_parts(name)
+  c(paste0("## `", name, "`: ", p$title), "",
+    trimws(p$description), "",
+    if (length(p$ref)) c(paste0("*Reference:* ", p$ref), ""),
+    "```yaml", p$settings, "```", "")
+}
+```
+
+nanunanu comes with ready-made settings files ("presets") for common
+questions. Each is a small file with a title, a paragraph saying what it shows
+(also printed by `preview()` and by `use_preset()`), the reference it follows,
+and only the settings that matter, each commented. Everything else takes its
+default.
+
+```{r pr-usage, eval = FALSE}
+list_presets()                                  # names, titles, designs and traits
+use_preset("sempgs_univariate", "my_sim.yml")   # copy one to edit
+preview("my_sim.yml")
+sim <- simulate("my_sim.yml", nsim = 5)
+plot(sim)                                       # trajectory, expected vs realized
+check_sim(sim)
+```
+
+The sizes in the presets are chosen so that each runs in about a minute or
+less (6 to 35 seconds on a two-core machine). Raise `n_families`,
+`population: size` and the numbers of causal variants for final analyses;
+`preview()` shows what that costs.
+
+```{r pr-table, echo = FALSE}
+knitr::asis_output(paste(c("",
+  "| Preset | Title | Design | Traits |",
+  "|:-------------------------|:--------------------------------------------------|:---------|:---------|",
+  sprintf("| `%s` | %s | %s | %s |", pr_list$name, pr_list$title, pr_list$design, pr_list$traits), ""),
+  collapse = "\n"))
+```
+
+```{r pr-sections, echo = FALSE, results = "asis"}
+for (g in names(pr_groups)) {
+  cat("# ", g, "\n\n", sep = "")
+  for (n in pr_groups[[g]]) cat(pr_section(n), sep = "\n")
+}
+```

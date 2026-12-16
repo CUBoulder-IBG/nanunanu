@@ -1,0 +1,248 @@
+```{r me-setup, include = FALSE}
+library(nanunanu)
+options(nanunanu.threads = 2, width = 90, datatable.print.class = FALSE)
+me_dir <- file.path(tempdir(), "nanunanu-methods")
+unlink(me_dir, recursive = TRUE)
+dir.create(me_dir)
+knitr::opts_knit$set(root.dir = me_dir)
+knitr::opts_chunk$set(comment = "#>", fig.width = 6.5, fig.height = 4.5, out.width = "90%",
+                      fig.align = "center")
+```
+
+This vignette describes what nanunanu simulates, how it computes the expected
+values it reports, how its output relates to the notation of the SEM-PGS
+model, and how the package was checked. The help page `?nanunanu` has a
+glossary of every term.
+
+# The forward simulation
+
+## Generation 0: the base population
+
+Each trait is the sum of components: the additive genetic value, split into a
+PGS part (`Apgs`) and a latent part (`Alat`); optionally dominance (`D`) and
+additive-by-additive epistasis (`AA`); the family environment (`F`); the
+sibling, twin and MZ environments (`S`, `TW`, `MZ`); the unique environment
+(`E`); and, with stratification, a population-level environment (`P`).
+
+* **Causal variants.** Two sets of biallelic causal variants carry the two
+  parts of the additive genetic value: `n_cv_pgs` variants for the PGS part and
+  `n_cv_latent` for the latent part. Minor-allele frequencies are uniform
+  between `maf_min` and `maf_max`; genotypes are in Hardy-Weinberg proportions
+  and variants are independent (no linkage disequilibrium). Every variant has
+  an effect on every trait, drawn with the genetic correlation `correlation:
+  A` across traits, and effects are scaled so that every variant contributes
+  equally in expectation and the two parts have variances `A_pgs` and
+  `A_latent` in generation 0. Dominance acts at every variant (an orthogonal
+  dominance coding), epistasis between random pairs of variants within each
+  set. Genetic values and PGS are centred at their base-population means.
+* **Environments.** S, TW, MZ and E are normal, with the cross-trait
+  correlations given. In generation 0 the family environment F is drawn
+  independently of the genes, with the variance at which vertical transmission
+  would keep it constant (the fixed point of the paths `f`); E is whatever is
+  left, so every trait has variance 1. Generation 0 is therefore a population
+  in which AM and VT have not yet had any effect: there is no correlation
+  between genes and environment and no correlation between causal variants.
+
+## Each generation
+
+1. **Mating.** People are paired so that the correlations between husbands'
+   and wives' mating phenotypes reach the target matrix. Couples are first
+   formed by ranking men and women on the first canonical dimension of the two
+   sets of mating phenotypes, which produces roughly the right correlations;
+   then a search written in C++ swaps partners between couples until every
+   cross-mate correlation is at its target. Pairs of siblings and first cousins
+   are rejected in the search. Everyone who can mate does.
+2. **Reproduction.** Couples have a Poisson (or fixed) number of children, with
+   the total set by the population size. At each causal variant a child
+   receives one of the father's two alleles and one of the mother's. In most
+   generations the choice is independent at each variant (free recombination).
+   In the generations from which families are sampled it follows crossovers
+   placed on the sex-specific genetic map of Halldorsson et al. (2019) with
+   crossover interference (Housworth & Stahl, 2003; parameters of Campbell et
+   al., 2015), so that relatives share realistic segments of genome identical
+   by descent, as in Ped-sim (Caballero et al., 2019).
+3. **The child's environments.** The family environment is
+   $F = f_p\,PP_\text{father} + f_m\,PP_\text{mother}$, where $PP$ are the
+   parents' parenting phenotypes and $f_p$, $f_m$ the transmission matrices
+   (different for daughters if `vt: daughters` is set). S is drawn once per
+   sibship, TW once per twin pair, MZ once per MZ pair, E for each person.
+
+## Sampling
+
+After the last generation, the index generation is chosen and, for extended
+designs, one more round of mating produces the index people's children. Index
+couples are chosen so that no two families share grandparents and index people
+never marry into another sampled family; families therefore do not overlap.
+Twins are created inside sampled families (an MZ co-twin is a copy of the
+twin's genome, a DZ co-twin a new full sibling born at the same time), and
+adoptees are placed into adoptive families at birth, at random or by selective
+placement. The three generations before the target are enlarged when needed so
+that the target generation can supply the families and the held-out GWAS
+sample; people related only through the enlarged sibships are third cousins,
+so no expected value changes. The held-out sample has one person per sibship,
+none in or a sibling of a sampled family; a GWAS of every causal variant is run
+in it (with sex as a covariate, and with and without ancestry adjustment under
+stratification).
+
+## The specified PGS and other PGS
+
+`A_pgs` sets the R-squared of the study's PGS in generation 0. `simulate()`
+builds this "specified PGS" as the genetic value of the PGS causal variants and
+writes it, with the haplotypic scores of every person (`PGS_Tp`, `PGS_Tm`,
+`PGS_NTp`, `PGS_NTm`), to `data.csv`, scaled so that the full PGS has variance 1
+in generation 0. It is a device for giving the study a PGS of known quality, not
+a claim that a GWAS found the causal variants: whatever an imperfect PGS
+misses is in `A_latent`. `make_pgs()` builds further PGS from the saved
+haplotypes, with weights equal to the true effects (`"specified"`), true
+effects plus noise (`"direct"`), or the held-out GWAS estimates plus noise
+(`"population"`), calibrated to a target R-squared, and computes the true
+SEM-PGS parameters for each such PGS.
+
+# The expected values
+
+Everything nanunanu reports as "expected" comes from matrix algebra that
+follows the same model generation by generation, without simulation.
+
+**The state recursion.** Each person is described by a state vector: the PGS
+and latent haplotypic scores of the paternal and maternal genome copies of
+each trait, the family environment, and the environmental components. Its
+covariance matrix in generation 0 is known. Assortative mating is selection on
+the mating phenotypes: by Aitken's (1934) selection formula, conditioning the
+couple's joint distribution on a target cross-mate covariance $C$ of the mating
+phenotypes gives the covariance between the spouses' whole states,
+$\Sigma_m L_m' W' M W L_f \Sigma_f$ with
+$M = S_m^{-1} C S_f^{-1}$, where $S$ are the covariances of men's and women's
+mating phenotypes, $W$ their weights and $L$ the read-out of components from
+the state. This is the copath formulation of Cloninger (1980). A child's
+haplotypic scores are averages of each parent's two copies plus segregation
+variance, and its family environment is the transmission paths applied to the
+parents' parenting phenotypes. Iterating this gives the covariance of the
+state in every generation, and from it every variance, covariance and SEM-PGS
+parameter. With one trait and phenotypic AM and VT it reproduces the
+univariate SEM-PGS expectations of Balbona et al. (2021), and with several
+traits those of Lyu et al. (2026).
+
+**Sex and age.** The state does not depend on sex or age. Sex differences and
+age moderation enter through read-out matrices: a person's components are
+$L(\text{sex}, t) = \text{sd}\,(g_1(t) L_{u1} + g_2(t) L_{u2})$, combining two
+independent bases with weights that depend on sex and age. Mating phenotypes
+are read out at the marriage ages, parenting phenotypes at the parents' ages at
+a birth, and the family data at each person's age.
+
+**Relatives.** The expected covariance between two kinds of relatives comes from
+a template family, built with the same recursion and linked through copaths
+wherever two lines of descent meet in a marriage. The template is built for
+every combination of the index twins' sexes; relatives who are neither parents
+nor spouses in it are read out as either sex. With age moderation the expected
+covariances in `relatives_cov.csv` are averaged over the ages of the pairs
+actually sampled. Dominance and epistasis covariances follow from the
+coefficients of identity (a quarter of D for full siblings; the square of the
+additive relationship for AA; Cockerham, 1954).
+
+**Binary traits.** The threshold of each binary trait is fixed from the
+expected liability variance of the index generation; the expected prevalence
+there is then the one requested.
+
+# Notation: settings, output files and SEM-PGS
+
+Output files use the notation of the multivariate SEM-PGS model (Lyu et al.,
+2026), which extends Balbona et al. (2021). With several traits, each
+parameter is a matrix whose `row` is the "downstream" variable (the child's
+trait or family environment, or the husband) and whose `col` is the
+"upstream" one (the PGS, the parent's trait, or the wife).
+
+| Name in files | Symbol | Meaning | How it relates to the settings |
+|:--------------------|:----------|:--------------------------------------|:----------------------------|
+| `delta` | $\delta$ | Direct effect of a person's PGS on their trait | $\sqrt{A_\text{pgs}}$ for the specified PGS |
+| `a` | $a$ | Direct effect of the latent genetic score | $\sqrt{A_\text{latent}}$ |
+| `k`, `j` | $k$, $j$ | Base-population (co)variance of one haplotypic PGS / latent score | 1/2 on the diagonal; off-diagonal $r_g/2$ |
+| `f` (`f_paternal`, `f_maternal`) | $f$ | Paths from a parent's trait to the child's family environment | `vt: f` (or `f_paternal`, `f_maternal`) |
+| `mu` | $\mu$ | Copath linking spouses' traits: spousal covariance $V_Y \mu V_Y$ | follows from `mating: r` |
+| `w`, `v` | $w$, $v$ | Covariance of the child's F with its PGS / latent score | derived (0 without VT) |
+| `Omega`, `Gamma` | $\Omega$, $\Gamma$ | Covariance of a parent's trait with one of the parent's haplotypic PGS / latent scores | derived |
+| `thetaT`, `thetaNT` | $\theta_T$, $\theta_{NT}$ | Covariance of the child's trait with the transmitted / non-transmitted haplotypic PGS | derived; $\theta_{NT} = 0$ without AM and VT |
+| `gc`, `gt` | $g_c$, $g_t$ | Covariance between haplotypic PGS within a person (cis) and between spouses (trans) | derived; 0 under random mating |
+| `hc`, `ht`, `ic` | $h_c$, $h_t$, $i_c$ | The same for latent scores, and latent with PGS within a person | derived |
+| `VY`, `VF` | $V_Y$, $V_F$ | Trait and family-environment (co)variances | 1 and the implied $V_F$ in generation 0 |
+
+`pgs_truth.csv` gives each parameter's expected value (algebra) and its value
+realized in the sampled trios, with a `description` column explaining every
+row in words, and two assumption checks of multivariate SEM-PGS (the
+cross-trait correlation of one trait's latent score with another trait's PGS,
+and the difference between the genetic correlations of the PGS and latent
+parts), which are 0 for the specified PGS but not for PGS with noisy weights.
+
+# How the package was checked
+
+* **Unit tests** (run by `R CMD check`) cover the settings checks, the engine,
+  the expectations, every design, the helpers, the presets and the plots.
+* **Against published algebra.** For one trait at equilibrium, the expected
+  covariances of every kind of relative agree to $10^{-15}$ with the Cascade
+  algebra of Keller et al. (2009, Appendix A). The trajectory of the SEM-PGS
+  parameters agrees with the recursion of the multivariate SEM-PGS model.
+* **Simulation against expectation (Monte Carlo).** Many replicate
+  populations were simulated for each feature, and the mean realized value of
+  every relatives' covariance and SEM-PGS parameter compared with its expected
+  value by a z-score. For example, 20 replicates of 3,000 two-trait extended
+  twin families with every sex-difference feature, assortative mating with an
+  asymmetric target matrix, and VT: 300 relatives' covariances, 2 with $|z| > 3$,
+  standard deviation of $z$ 0.91. With every age-moderation feature, 10
+  replicates: 84 values, mean $z$ -0.05, standard deviation 0.97.
+* **Known approximations.** With dominance or epistasis under AM, realized
+  covariances run 2 to 4% above the expected values (D = AA = 0.15, spouse
+  correlation 0.2), because AM induces small correlations between additive and
+  non-additive values that the algebra ignores. The expectations assume very
+  many causal variants: with 500 + 500 the realized genetic variance is about
+  0.1% below the expected value, and under AM the correlation it induces
+  between a person's two haplotypes builds up slightly less than expected
+  (with 300 + 300 variants, the variance of one haplotypic PGS, $k + g_c$, was
+  about 1% below its expected value over 20 replicates; with 1,000 + 1,000 no
+  difference was detectable). With stratification the
+  mixture of two populations is not Gaussian and expectations are approximate.
+  With age moderation, the expected SEM-PGS parameters are computed at the
+  mean ages of the sampled offspring, fathers and mothers.
+
+## Checking a simulation yourself
+
+Every run checks itself: `relatives_cov.csv` and `pgs_truth.csv` hold the
+expected and realized values side by side. With three or more replicates,
+`check_sim()` turns the differences into z-scores. Here, five small replicates
+of the univariate SEM-PGS preset, with 1,000 + 1,000 causal variants:
+
+```{r me-check}
+use_preset("sempgs_univariate", "sempgs.yml")
+sim <- simulate("sempgs.yml", nsim = 5, seed = 11, quiet = TRUE,
+                override = list(n_families = 2000, population = list(size = 8000),
+                                genetics = list(n_cv_pgs = 1000, n_cv_latent = 1000),
+                                replicates = list(cores = 2)))
+check_sim(sim)
+```
+
+With few replicates the z-scores follow a t distribution with (replicates - 1)
+degrees of freedom, so they spread a little more than a standard normal; the
+printout says how many large values to expect. The same comparisons as plots:
+
+```{r me-plot-pgs, fig.height = 5}
+plot(sim, type = "pgs_truth")
+```
+
+```{r me-plot-traj, fig.height = 4}
+plot(sim)
+```
+
+# References
+
+* Aitken, A. C. (1934). Note on selection from a multivariate normal population. *Proceedings of the Edinburgh Mathematical Society*, 4, 106–110. https://doi.org/10.1017/S0013091500008063
+* Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. *Behavior Genetics*, 51, 264–278. https://doi.org/10.1007/s10519-020-10032-w
+* Caballero, M., et al. (2019). Crossover interference and sex-specific genetic maps shape identical by descent sharing in close relatives. *PLoS Genetics*, 15, e1007979. https://doi.org/10.1371/journal.pgen.1007979
+* Campbell, C. L., et al. (2015). Escape from crossover interference increases with maternal age. *Nature Communications*, 6, 6260. https://doi.org/10.1038/ncomms7260
+* Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. *Genetical Research*, 36, 133–145. https://doi.org/10.1017/S0016672300019765
+* Cockerham, C. C. (1954). An extension of the concept of partitioning hereditary variance for analysis of covariances among relatives when epistasis is present. *Genetics*, 39, 859–882. https://doi.org/10.1093/genetics/39.6.859
+* Halldorsson, B. V., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. *Science*, 363, eaau1043. https://doi.org/10.1126/science.aau1043
+* Housworth, E. A., & Stahl, F. W. (2003). Crossover interference in humans. *American Journal of Human Genetics*, 73, 188–197. https://doi.org/10.1086/376610
+* Keller, M. C., et al. (2009). Modeling extended twin family data I: description of the Cascade model. *Twin Research and Human Genetics*, 12, 8–18. https://doi.org/10.1375/twin.12.1.8
+* Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. *eLife*, 15, RP109470 (reviewed preprint). https://doi.org/10.7554/eLife.109470.1
+
+```{r me-cleanup, include = FALSE}
+knitr::opts_knit$set(root.dir = NULL)
+```

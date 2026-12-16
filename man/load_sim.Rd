@@ -11,7 +11,7 @@ load_sim(dir)
 setting).}
 }
 \value{
-An object of class \code{etfd_sim} listing the replicate
+An object of class \code{nanunanu_sim} listing the replicate
   directories and their files. Printing it lists the files.
 }
 \description{
@@ -22,7 +22,7 @@ to \code{\link{make_pgs}}. (You can also pass the directory path to
 }
 \examples{
 \dontrun{
-sim <- load_sim("etfd_pgs_output")
+sim <- load_sim("nanunanu_output")
 pgs <- make_pgs(sim)
 }
 }

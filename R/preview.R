@@ -55,8 +55,8 @@
 #' @param plot Also plot the expected trajectory: the variance of each trait (VY), the
 #'   additive genetic variance (VA), the family-environment variance (VF) and
 #'   the covariance of A and F over the generations (see
-#'   \code{\link{plot.etfd_sim}} for the realized values after a run).
-#' @return Invisibly, an object of class \code{etfd_preview} holding the
+#'   \code{\link{plot.nanunanu_sim}} for the realized values after a run).
+#' @return Invisibly, an object of class \code{nanunanu_preview} holding the
 #'   checked specification, the expected trajectory
 #'   (see \code{\link{expected_trajectory}}), and the size and time estimates.
 #' @references
@@ -66,7 +66,7 @@
 #'
 #' Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. \emph{Transactions of the Royal Society of Edinburgh}, 52, 399-433. \doi{10.1017/S0080456800012163}
 #' @seealso \code{\link{read_spec}}, \code{\link{simulate}},
-#'   \code{\link{expected_trajectory}}, \code{\link{ETFD.PGS-package}}
+#'   \code{\link{expected_trajectory}}, \code{\link{nanunanu-package}}
 #'   (glossary).
 #' @examples
 #' \dontrun{
@@ -83,7 +83,7 @@ preview <- function(spec, override = NULL, print = TRUE, plot = FALSE) {
                         settings = .settings_report(spec),
                         size = .size_estimate(spec, model),
                         time = .time_estimate(spec, model)),
-                   class = "etfd_preview")
+                   class = "nanunanu_preview")
   if (print) print(out)
   if (plot) .plot_trajectory(traj)
   invisible(out)
@@ -213,10 +213,10 @@ preview <- function(spec, override = NULL, print = TRUE, plot = FALSE) {
 }
 
 #' @export
-print.etfd_preview <- function(x, ...) {
+print.nanunanu_preview <- function(x, ...) {
   spec <- x$spec; model <- x$model; tr <- model$traits; k <- model$k
   ttl <- if (nzchar(spec$title)) spec$title else "(untitled simulation)"
-  cat("== ETFD.PGS preview: ", ttl, " ==\n", sep = "")
+  cat("== nanunanu preview: ", ttl, " ==\n", sep = "")
   cat("Spec file: ", attr(spec, "file"), "   Traits: ", paste(tr, collapse = ", "),
       "   Design: ", spec$design, if (spec$design != "nuclear") paste0(" (", paste(spec$design_relatives, collapse = ", "), " relatives)"), "\n", sep = "")
 
@@ -278,7 +278,7 @@ print.etfd_preview <- function(x, ...) {
     print(round(Rl, 3))
     Mu <- last_step$Mu; dimnames(Mu) <- dimnames(model$R)
     cat("   Copath mu at the final mating (the matrix linking spouses' traits: spousal covariance\n",
-        "   = VY x mu x VY; Cloninger 1980; see ?ETFD.PGS):\n", sep = ""); print(round(Mu, 4))
+        "   = VY x mu x VY; Cloninger 1980; see ?nanunanu):\n", sep = ""); print(round(Mu, 4))
   } else cat("   Mating: random (no assortative mating).\n")
   if (k > 1) {
     S0 <- x$traj$sigs[[1]]; SG <- x$traj$sigs[[G + 1]]
@@ -327,7 +327,7 @@ print.etfd_preview <- function(x, ...) {
               if (spec$replicates$number == 1) "" else "s", .fmt_mb(tm$mem_mb),
               if (tm$mem_total_mb > tm$mem_mb) sprintf(" per replicate, %s for the replicates running at once", .fmt_mb(tm$mem_total_mb)) else ""))
   if (!is.na(tm$ram_mb) && tm$mem_total_mb > 0.8 * tm$ram_mb)
-    cat(sprintf("   WARNING: this is more than 80%% of this computer's memory (%s). Reduce n_families,\n   the number of CVs (genetics: n_cv_pgs, n_cv_latent), or replicates: cores; see\n   ?ETFD.PGS, section 'Computational efficiency'.\n",
+    cat(sprintf("   WARNING: this is more than 80%% of this computer's memory (%s). Reduce n_families,\n   the number of CVs (genetics: n_cv_pgs, n_cv_latent), or replicates: cores; see\n   ?nanunanu, section 'Computational efficiency'.\n",
                 .fmt_mb(tm$ram_mb)))
   invisible(x)
 }

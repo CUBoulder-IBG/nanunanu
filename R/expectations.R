@@ -394,7 +394,7 @@ expected_trajectory <- function(spec, generations = NULL) {
 #' covariance); \code{thetaNT}, how strongly the child's trait covaries with
 #' the parents' non-transmitted PGS (the signature of genetic nurture, Kong et
 #' al., 2018, and of assortative mating); and \code{gt}, the covariance between
-#' the father's and mother's haplotypic PGS created by assortative mating. ETFD.PGS uses it to report expected and realized parameters; you
+#' the father's and mother's haplotypic PGS created by assortative mating. nanunanu uses it to report expected and realized parameters; you
 #' can use it on covariance matrices of your own (for example from a
 #' simulation you have modified).
 #'
@@ -416,7 +416,7 @@ expected_trajectory <- function(spec, generations = NULL) {
 #' orientation follows Lyu et al. (2026): rows are the downstream variable
 #' (offspring trait, family environment, latent score, or the male spouse) and
 #' columns the upstream one (PGS, or the female spouse). See
-#' \code{\link{ETFD.PGS-package}} for what each parameter means.
+#' \code{\link{nanunanu-package}} for what each parameter means.
 #'
 #' @references
 #' Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
@@ -435,8 +435,8 @@ expected_trajectory <- function(spec, generations = NULL) {
 #'   \code{thetaLNT}, \code{hapvar_pgs}, \code{gc}, \code{gt},
 #'   \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
 #'   \code{mate_cor} and \code{mu}. Each is explained in words in
-#'   \code{\link{ETFD.PGS-package}} (section "SEM-PGS parameters").
-#' @seealso \code{\link{ETFD.PGS-package}}.
+#'   \code{\link{nanunanu-package}} (section "SEM-PGS parameters").
+#' @seealso \code{\link{nanunanu-package}}.
 #' @export
 sempgs_params <- function(Q, traits) {
   g <- function(a, b) Q[paste0(a, "_", traits), paste0(b, "_", traits), drop = FALSE]

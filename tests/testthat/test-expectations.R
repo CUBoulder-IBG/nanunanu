@@ -52,10 +52,10 @@ test_that("the general recursion equals the multivariate SEM-PGS recursion", {
   model <- attr(read_spec(f), "model")
   # the reference adds F on top of var(Y) = 1
   model$sx$m$E <- model$sx$f$E <- sqrt(diag(cove)); model$Rb$E <- stats::cov2cor(cove)
-  st <- ETFD.PGS:::.state_setup(model)
+  st <- nanunanu:::.state_setup(model)
   S0 <- st$Sig0; S0[st$sidx("F"), st$sidx("F")] <- 0
-  traj <- ETFD.PGS:::.expected_trajectory(model, generations = gens - 1, Sig_init = S0)
-  P <- sempgs_params(ETFD.PGS:::.expected_obs_cov(traj), c("t1", "t2"))
+  traj <- nanunanu:::.expected_trajectory(model, generations = gens - 1, Sig_init = S0)
+  P <- sempgs_params(nanunanu:::.expected_obs_cov(traj), c("t1", "t2"))
   expect_equal(unname(P$VY), unname(VY), tolerance = 1e-9)
   expect_equal(unname(P$VF), unname(VF), tolerance = 1e-9)
   expect_equal(unname(P$w), unname(w), tolerance = 1e-9)

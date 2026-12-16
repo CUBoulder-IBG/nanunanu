@@ -50,7 +50,7 @@ test_that("check_sim pools replicates", {
                     sprintf("output: {directory: '%s', overwrite: true}", dir)))
   sim <- simulate(f, quiet = TRUE, nsim = 4)
   ck <- check_sim(sim)
-  expect_s3_class(ck, "etfd_check")
+  expect_s3_class(ck, "nanunanu_check")
   expect_true(all(c("relatives_cov", "pgs_truth") %in% ck$source))
   expect_true(all(ck$n_reps == 4))
   expect_lt(stats::median(abs(ck$z), na.rm = TRUE), 2)

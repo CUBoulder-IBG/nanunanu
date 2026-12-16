@@ -1,5 +1,5 @@
 # =============================================================================
-# ETFD.PGS preset: genetic_nurture
+# nanunanu preset: genetic_nurture
 # =============================================================================
 # Genetic nurture only: vertical transmission without assortative mating
 #
@@ -16,8 +16,8 @@ description: >
   parent), and mating is random. The parents' non-transmitted alleles then
   predict the child's trait only through the family environment ("genetic
   nurture", Kong et al., 2018): thetaNT equals the path through w, and the
-  spouses' PGS stay uncorrelated (gt = 0). Useful to see what a non-
-  transmitted-PGS effect looks like when assortative mating cannot contribute
+  spouses' PGS stay uncorrelated (gt = 0). Useful to see what a
+  non-transmitted-PGS effect looks like when assortative mating cannot contribute
   to it.
 traits: [trait]
 design: nuclear

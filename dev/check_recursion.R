@@ -8,7 +8,7 @@
 # (traits with different observed/latent splits). The package's recursion is
 # derived from the full state covariance and involves no orientation choices;
 # replicate simulations agree with it (see mc_check.R).
-library(ETFD.PGS)
+library(nanunanu)
 cor2cov <- function(X, var1, var2) { sd_mat <- matrix(c(sqrt(var1), 0, 0, sqrt(var2)), nrow = 2, byrow = TRUE); sd_mat %*% X %*% sd_mat }
 
 # ---- parameters (as in the Aug 2024 script) ----
@@ -67,11 +67,11 @@ writeLines(c("traits: [t1, t2]",
 spec <- read_spec(yml)
 model <- attr(spec, "model")
 model$Ecov <- cove.mat; model$Env$E <- cove.mat   # the old recursion has E = 1 - VG (F is added on top)
-st <- ETFD.PGS:::.state_setup(model)
+st <- nanunanu:::.state_setup(model)
 Sig_init <- st$Sig0
 Sig_init[st$sidx("F"), st$sidx("F")] <- 0   # the old recursion starts with no F in the base population
-traj <- ETFD.PGS:::.expected_trajectory(model, generations = gens - 1, Sig_init = Sig_init)
-Q <- ETFD.PGS:::.expected_obs_cov(traj)
+traj <- nanunanu:::.expected_trajectory(model, generations = gens - 1, Sig_init = Sig_init)
+Q <- nanunanu:::.expected_obs_cov(traj)
 P <- sempgs_params(Q, c("t1", "t2"))
 G <- gens
 VY_pkg <- st$LyS %*% traj$sigs[[gens]] %*% t(st$LyS)

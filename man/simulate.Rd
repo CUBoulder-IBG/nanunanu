@@ -3,7 +3,7 @@
 \name{simulate}
 \alias{simulate}
 \alias{simulate.character}
-\alias{simulate.etfd_spec}
+\alias{simulate.nanunanu_spec}
 \title{Run a simulation}
 \usage{
 \method{simulate}{character}(
@@ -17,7 +17,7 @@
   ...
 )
 
-\method{simulate}{etfd_spec}(
+\method{simulate}{nanunanu_spec}(
   object,
   nsim = NULL,
   seed = NULL,
@@ -54,7 +54,7 @@ existing, non-empty output directory.}
 argument is not silently ignored.}
 }
 \value{
-Invisibly, an object of class \code{etfd_sim}: the output
+Invisibly, an object of class \code{nanunanu_sim}: the output
   directory, the seed used, the checked specification, run times, and for
   each replicate its directory, file paths and the SEM-PGS parameter table.
   Pass it to \code{\link{make_pgs}}. If you restart R, recreate it with
@@ -71,7 +71,7 @@ their polygenic scores; Balbona et al., 2021; Lyu et al., 2026);
 generation-by-generation summaries; the results of a genome-wide
 association study (GWAS) run in a separate sample of unrelated people; and
 the genomes needed by \code{\link{make_pgs}}. See
-\code{\link{ETFD.PGS-package}} for a glossary of terms and a description
+\code{\link{nanunanu-package}} for a glossary of terms and a description
 of each output file.
 
 The file is always checked first with \code{\link{read_spec}}; if there is
@@ -82,14 +82,14 @@ change over generations, sample size, run time and memory).
 }
 \details{
 \code{simulate()} is R's standard \code{\link[stats]{simulate}} generic.
-ETFD.PGS adds methods for a file path and for a checked specification, so
+nanunanu adds methods for a file path and for a checked specification, so
 \code{simulate()} keeps working as before for fitted models of other
 packages.
 
 \strong{What happens during a run.} Generation 0 is created with the
 variance components you entered. Then, for each generation, people are
 paired so that spouses' mating phenotypes (what people sort on when
-choosing a spouse; see \code{\link{ETFD.PGS-package}}) reach the target
+choosing a spouse; see \code{\link{nanunanu-package}}) reach the target
 correlations,
 couples have children (who receive one allele from each parent at each
 causal variant, a family environment shaped by the parents, and a new unique
@@ -184,13 +184,13 @@ sex (scalar differences), and partly different latent genetic effects or
 sibling and twin environments in the two sexes (qualitative differences);
 \code{vt: daughters} gives different vertical-transmission paths to
 daughters. Expected values include all of them; see "Sex differences" in
-\code{\link{ETFD.PGS-package}}.
+\code{\link{nanunanu-package}}.
 
 \strong{Age moderation.} The \code{age} section lets components change
 with age, in size (\code{variance_ratio_young}) or in which genes and
 environments act (\code{correlation_young}); the family data then hold
 each person's traits at their age, and spouses are matched on their traits
-at marriage. See "Age moderation" in \code{\link{ETFD.PGS-package}}.
+at marriage. See "Age moderation" in \code{\link{nanunanu-package}}.
 
 \strong{Whole generations.} \code{output: generations_back: k} writes
 the whole population of the index generation and of the k generations
@@ -257,6 +257,6 @@ Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient fo
 \seealso{
 \code{\link{preview}}, \code{\link{make_pgs}}, \code{\link{to_wide}},
   \code{\link{expected_relatives}},
-  \code{\link{write_template}}, \code{\link{ETFD.PGS-package}} (output files
+  \code{\link{write_template}}, \code{\link{nanunanu-package}} (output files
   and glossary).
 }

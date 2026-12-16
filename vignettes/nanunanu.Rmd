@@ -1,0 +1,13 @@
+---
+title: "Getting started with nanunanu"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{Getting started with nanunanu}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r child = "parts/getting-started.Rmd"}
+```

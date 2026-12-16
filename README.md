@@ -1,12 +1,18 @@
-# ETFD.PGS
+# nanunanu: nature and nurture, generation after generation
+
+**na·nu·na·nu** — NAture and NUrture in one generation give rise to NAture
+and NUrture in the next.
 
 Forward-time simulation of family data with polygenic scores, under
 multivariate assortative mating (AM), vertical transmission (VT) and optional
-population stratification. It combines GeneEvolve-ETFD (extended twin-family
-pedigrees) with the multivariate SEM-PGS simulation (a PGS part and a latent part
-of the genetic value; transmitted and non-transmitted haplotypic PGS).
+population stratification, with the exact expected value of every relative
+covariance and SEM-PGS parameter. It succeeds GeneEvolve-ETFD (extended
+twin-family pedigrees; Tahmasbi & Keller, 2017) and the multivariate SEM-PGS
+simulations (a PGS part and a latent part of the genetic value; transmitted
+and non-transmitted haplotypic PGS). The package was developed under the
+working name ETFD.PGS.
 
-**Status (version 0.4.0: all four build stages are complete).**
+**Status (version 0.5.0: all four build stages are complete; the package was renamed from ETFD.PGS to nanunanu and has a user guide).**
 - **Stage 1:** the core engine, `preview()`, the held-out GWAS and `make_pgs()`.
 - **Stage 2:** the sampling designs, which are nuclear families, extended twin
   families (ETFD), extended families without twins (EFD) and adoption
@@ -26,7 +32,7 @@ of the genetic value; transmitted and non-transmitted haplotypic PGS).
   (`index_sibship: {min: 1, max: 2}`).
 
 Runs of 100,000 extended twin families (core relatives, 500 + 500 causal
-variants) need about 8 GB of memory (see `?ETFD.PGS`, section "Computational
+variants) need about 8 GB of memory (see `?nanunanu`, section "Computational
 efficiency"). See `DESIGN.md`.
 
 ## Install
@@ -35,13 +41,13 @@ From the package folder (needs the Xcode command-line tools on a Mac):
 
 ```r
 install.packages(c("Rcpp", "yaml", "data.table"))   # once
-install.packages("path/to/ETFD.PGS", repos = NULL, type = "source")
+install.packages("path/to/nanunanu", repos = NULL, type = "source")
 ```
 
 ## Use
 
 ```r
-library(ETFD.PGS)
+library(nanunanu)
 write_template("my_sim.yml")      # fully commented; edit it
 preview("my_sim.yml")             # instant: checks + what the inputs imply
 sim <- simulate("my_sim.yml")     # runs (validates first); data.csv includes the
@@ -84,9 +90,14 @@ relatedness as wide columns), `build_pedigree()` (extend the sampled families
 with ancestors and collateral relatives from the whole-generation files) and
 `merge_designs()` (stack runs).
 
-Help pages are written for people new to these models: start with `?ETFD.PGS`
+Help pages are written for people new to these models: start with `?nanunanu`
 (overview, glossary, output files), then `?simulate`, `?preview` and
-`?make_pgs`.
+`?make_pgs`. The user guide is five vignettes (`browseVignettes("nanunanu")`):
+getting started (with a complete example of extended twin families, adoption
+families, measured relatedness and PGS), a reference of every setting, the
+presets, how the package works and was checked, and limitations, pitfalls and
+FAQ. `doc/nanunanu-guide.pdf` has all five in one PDF to hand out; rebuild it
+with `Rscript vignettes/handout/build_guide.R`.
 
 * All problems in a spec file are reported together, with line numbers and
   suggested fixes, before anything runs.
@@ -97,7 +108,7 @@ Help pages are written for people new to these models: start with `?ETFD.PGS`
 
 ## Key terms
 
-ETFD.PGS reports the true values of the parameters of SEM-PGS, a structural
+nanunanu reports the true values of the parameters of SEM-PGS, a structural
 equation model for parents, children and their polygenic scores (Balbona et
 al., 2021; multivariate version and notation: Lyu et al., 2026). The terms
 used throughout:
@@ -120,7 +131,7 @@ used throughout:
 | `gc`, `gt` (`hc`, `ht`, `ic`) | AM-induced covariances between haplotypic PGS within a person (cis) and between spouses (trans); the same for latent scores, and latent-with-PGS |
 
 Every output table of parameters has a `description` column that explains each
-row in words, and `?ETFD.PGS` in R has a fuller glossary.
+row in words, and `?nanunanu` in R has a fuller glossary.
 
 ## Output (one folder per run, or per replicate)
 

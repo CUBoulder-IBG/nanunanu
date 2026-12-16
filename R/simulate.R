@@ -13,7 +13,7 @@
 #' generation-by-generation summaries; the results of a genome-wide
 #' association study (GWAS) run in a separate sample of unrelated people; and
 #' the genomes needed by \code{\link{make_pgs}}. See
-#' \code{\link{ETFD.PGS-package}} for a glossary of terms and a description
+#' \code{\link{nanunanu-package}} for a glossary of terms and a description
 #' of each output file.
 #'
 #' The file is always checked first with \code{\link{read_spec}}; if there is
@@ -24,14 +24,14 @@
 #'
 #' @details
 #' \code{simulate()} is R's standard \code{\link[stats]{simulate}} generic.
-#' ETFD.PGS adds methods for a file path and for a checked specification, so
+#' nanunanu adds methods for a file path and for a checked specification, so
 #' \code{simulate()} keeps working as before for fitted models of other
 #' packages.
 #'
 #' \strong{What happens during a run.} Generation 0 is created with the
 #' variance components you entered. Then, for each generation, people are
 #' paired so that spouses' mating phenotypes (what people sort on when
-#' choosing a spouse; see \code{\link{ETFD.PGS-package}}) reach the target
+#' choosing a spouse; see \code{\link{nanunanu-package}}) reach the target
 #' correlations,
 #' couples have children (who receive one allele from each parent at each
 #' causal variant, a family environment shaped by the parents, and a new unique
@@ -126,13 +126,13 @@
 #' sibling and twin environments in the two sexes (qualitative differences);
 #' \code{vt: daughters} gives different vertical-transmission paths to
 #' daughters. Expected values include all of them; see "Sex differences" in
-#' \code{\link{ETFD.PGS-package}}.
+#' \code{\link{nanunanu-package}}.
 #'
 #' \strong{Age moderation.} The \code{age} section lets components change
 #' with age, in size (\code{variance_ratio_young}) or in which genes and
 #' environments act (\code{correlation_young}); the family data then hold
 #' each person's traits at their age, and spouses are matched on their traits
-#' at marriage. See "Age moderation" in \code{\link{ETFD.PGS-package}}.
+#' at marriage. See "Age moderation" in \code{\link{nanunanu-package}}.
 #'
 #' \strong{Whole generations.} \code{output: generations_back: k} writes
 #' the whole population of the index generation and of the k generations
@@ -183,7 +183,7 @@
 #'   existing, non-empty output directory.
 #' @param ... Not used. Any other argument is an error, so that a misspelled
 #'   argument is not silently ignored.
-#' @return Invisibly, an object of class \code{etfd_sim}: the output
+#' @return Invisibly, an object of class \code{nanunanu_sim}: the output
 #'   directory, the seed used, the checked specification, run times, and for
 #'   each replicate its directory, file paths and the SEM-PGS parameter table.
 #'   Pass it to \code{\link{make_pgs}}. If you restart R, recreate it with
@@ -206,7 +206,7 @@
 #' Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
 #' @seealso \code{\link{preview}}, \code{\link{make_pgs}}, \code{\link{to_wide}},
 #'   \code{\link{expected_relatives}},
-#'   \code{\link{write_template}}, \code{\link{ETFD.PGS-package}} (output files
+#'   \code{\link{write_template}}, \code{\link{nanunanu-package}} (output files
 #'   and glossary).
 #' @examples
 #' \dontrun{
@@ -229,7 +229,7 @@ simulate.character <- function(object, nsim = NULL, seed = NULL, override = NULL
 
 #' @rdname simulate
 #' @export
-simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE,
+simulate.nanunanu_spec <- function(object, nsim = NULL, seed = NULL, override = NULL, quiet = FALSE,
                               directory = NULL, overwrite = NULL, ...) {
   .check_dots(...)
   .simulate_impl(object, nsim, seed, override, quiet, directory, overwrite)
@@ -269,7 +269,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   rep_seeds <- sample.int(.Machine$integer.max, nrep)
 
   w <- attr(spec, "warnings")
-  .cat("ETFD.PGS ", .pkg_version(), ": ", if (nzchar(spec$title)) spec$title else attr(spec, "file"), "\n", quiet = quiet)
+  .cat("nanunanu ", .pkg_version(), ": ", if (nzchar(spec$title)) spec$title else attr(spec, "file"), "\n", quiet = quiet)
   if (length(w)) .cat(paste0("  WARNING ", w, "\n"), quiet = quiet)
   .cat(sprintf("  %d replicate%s, seed %d, estimated %s per replicate\n", nrep, if (nrep > 1) "s" else "",
                seed_used, .fmt_time(pv$time$seconds_per_rep)), quiet = quiet)
@@ -295,7 +295,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   el <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
   .cat(sprintf("Done in %s. Output: %s\n", .fmt_time(el), normalizePath(outdir)), quiet = quiet)
   sim <- structure(list(directory = normalizePath(outdir), replicates = reps, seed = seed_used,
-                        spec = spec, elapsed = el), class = "etfd_sim")
+                        spec = spec, elapsed = el), class = "nanunanu_sim")
   invisible(sim)
 }
 
@@ -303,12 +303,12 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
 .run_one <- function(spec, model, traj, dir, seed, quiet = FALSE) {
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   set.seed(seed)
-  op <- options(ETFD.PGS.crossover_interference = isTRUE(spec$genetics$crossover_interference))
+  op <- options(nanunanu.crossover_interference = isTRUE(spec$genetics$crossover_interference))
   on.exit(options(op), add = TRUE)
   t0 <- Sys.time()
   plan <- model$plan; G <- model$G
   logf <- file.path(dir, "log.txt")
-  logl <- c(sprintf("ETFD.PGS %s replicate run, seed %d, started %s", .pkg_version(), seed, format(t0)))
+  logl <- c(sprintf("nanunanu %s replicate run, seed %d, started %s", .pkg_version(), seed, format(t0)))
   logl <- c(logl, .enlarge_note(spec, plan))
   ctx <- new.env(); ctx$next_id <- 0
   ctx$kseed <- as.numeric(sample.int(.Machine$integer.max, 1))  # key for map-based meiosis

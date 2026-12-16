@@ -12,7 +12,7 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 
 // pack_haps_cpp
 RawMatrix pack_haps_cpp(RawMatrix H);
-RcppExport SEXP _ETFD_PGS_pack_haps_cpp(SEXP HSEXP) {
+RcppExport SEXP _nanunanu_pack_haps_cpp(SEXP HSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -23,7 +23,7 @@ END_RCPP
 }
 // unpack_haps_cpp
 RawMatrix unpack_haps_cpp(RawMatrix H, int M);
-RcppExport SEXP _ETFD_PGS_unpack_haps_cpp(SEXP HSEXP, SEXP MSEXP) {
+RcppExport SEXP _nanunanu_unpack_haps_cpp(SEXP HSEXP, SEXP MSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -35,7 +35,7 @@ END_RCPP
 }
 // draw_haps_cpp
 RawMatrix draw_haps_cpp(int n, NumericMatrix freq, IntegerVector pop);
-RcppExport SEXP _ETFD_PGS_draw_haps_cpp(SEXP nSEXP, SEXP freqSEXP, SEXP popSEXP) {
+RcppExport SEXP _nanunanu_draw_haps_cpp(SEXP nSEXP, SEXP freqSEXP, SEXP popSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -48,7 +48,7 @@ END_RCPP
 }
 // score_haps_cpp
 NumericMatrix score_haps_cpp(RawMatrix H, NumericMatrix W);
-RcppExport SEXP _ETFD_PGS_score_haps_cpp(SEXP HSEXP, SEXP WSEXP) {
+RcppExport SEXP _nanunanu_score_haps_cpp(SEXP HSEXP, SEXP WSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -60,7 +60,7 @@ END_RCPP
 }
 // dom_score_cpp
 NumericMatrix dom_score_cpp(RawMatrix H1, RawMatrix H2, NumericMatrix W, NumericVector p);
-RcppExport SEXP _ETFD_PGS_dom_score_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP WSEXP, SEXP pSEXP) {
+RcppExport SEXP _nanunanu_dom_score_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP WSEXP, SEXP pSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -74,7 +74,7 @@ END_RCPP
 }
 // aa_score_cpp
 NumericMatrix aa_score_cpp(RawMatrix H1, RawMatrix H2, IntegerMatrix pairs, NumericMatrix W, NumericVector p);
-RcppExport SEXP _ETFD_PGS_aa_score_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP pairsSEXP, SEXP WSEXP, SEXP pSEXP) {
+RcppExport SEXP _nanunanu_aa_score_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP pairsSEXP, SEXP WSEXP, SEXP pSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -89,7 +89,7 @@ END_RCPP
 }
 // meiosis_free_cpp
 RawMatrix meiosis_free_cpp(RawMatrix H1, RawMatrix H2, IntegerVector parent);
-RcppExport SEXP _ETFD_PGS_meiosis_free_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP parentSEXP) {
+RcppExport SEXP _nanunanu_meiosis_free_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP parentSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -102,7 +102,7 @@ END_RCPP
 }
 // dosage_cpp
 NumericMatrix dosage_cpp(RawMatrix H1, RawMatrix H2, IntegerVector rows, IntegerVector cols);
-RcppExport SEXP _ETFD_PGS_dosage_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP rowsSEXP, SEXP colsSEXP) {
+RcppExport SEXP _nanunanu_dosage_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP rowsSEXP, SEXP colsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -116,7 +116,7 @@ END_RCPP
 }
 // am_swap_cpp
 List am_swap_cpp(NumericMatrix Zm, NumericMatrix Zf, NumericMatrix Rt, IntegerVector perm0, IntegerMatrix relM, IntegerMatrix relF, bool avoid_inbreeding, double tol, double maxit_mult);
-RcppExport SEXP _ETFD_PGS_am_swap_cpp(SEXP ZmSEXP, SEXP ZfSEXP, SEXP RtSEXP, SEXP perm0SEXP, SEXP relMSEXP, SEXP relFSEXP, SEXP avoid_inbreedingSEXP, SEXP tolSEXP, SEXP maxit_multSEXP) {
+RcppExport SEXP _nanunanu_am_swap_cpp(SEXP ZmSEXP, SEXP ZfSEXP, SEXP RtSEXP, SEXP perm0SEXP, SEXP relMSEXP, SEXP relFSEXP, SEXP avoid_inbreedingSEXP, SEXP tolSEXP, SEXP maxit_multSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -135,7 +135,7 @@ END_RCPP
 }
 // gametes_cpp
 List gametes_cpp(NumericVector ids, int male, double seed, NumericVector len, NumericVector nu, NumericVector p);
-RcppExport SEXP _ETFD_PGS_gametes_cpp(SEXP idsSEXP, SEXP maleSEXP, SEXP seedSEXP, SEXP lenSEXP, SEXP nuSEXP, SEXP pSEXP) {
+RcppExport SEXP _nanunanu_gametes_cpp(SEXP idsSEXP, SEXP maleSEXP, SEXP seedSEXP, SEXP lenSEXP, SEXP nuSEXP, SEXP pSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -151,7 +151,7 @@ END_RCPP
 }
 // meiosis_apply_cpp
 RawMatrix meiosis_apply_cpp(RawMatrix H1, RawMatrix H2, IntegerVector parent, List gam, IntegerVector cv_chrom, NumericVector cv_cM, int nthreads);
-RcppExport SEXP _ETFD_PGS_meiosis_apply_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP parentSEXP, SEXP gamSEXP, SEXP cv_chromSEXP, SEXP cv_cMSEXP, SEXP nthreadsSEXP) {
+RcppExport SEXP _nanunanu_meiosis_apply_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP parentSEXP, SEXP gamSEXP, SEXP cv_chromSEXP, SEXP cv_cMSEXP, SEXP nthreadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -168,7 +168,7 @@ END_RCPP
 }
 // ibd_pairs_cpp
 NumericMatrix ibd_pairs_cpp(IntegerVector family, NumericVector ids, IntegerVector father, IntegerVector mother, IntegerVector clone_of, IntegerMatrix pairs, double seed, List map_mb, List map_cm_male, List map_cm_female, NumericVector len_male, NumericVector len_female, NumericVector nu_male, NumericVector p_male, NumericVector nu_female, NumericVector p_female, int nthreads, IntegerVector loci_chrom, NumericVector loci_mb, IntegerMatrix aa_pairs);
-RcppExport SEXP _ETFD_PGS_ibd_pairs_cpp(SEXP familySEXP, SEXP idsSEXP, SEXP fatherSEXP, SEXP motherSEXP, SEXP clone_ofSEXP, SEXP pairsSEXP, SEXP seedSEXP, SEXP map_mbSEXP, SEXP map_cm_maleSEXP, SEXP map_cm_femaleSEXP, SEXP len_maleSEXP, SEXP len_femaleSEXP, SEXP nu_maleSEXP, SEXP p_maleSEXP, SEXP nu_femaleSEXP, SEXP p_femaleSEXP, SEXP nthreadsSEXP, SEXP loci_chromSEXP, SEXP loci_mbSEXP, SEXP aa_pairsSEXP) {
+RcppExport SEXP _nanunanu_ibd_pairs_cpp(SEXP familySEXP, SEXP idsSEXP, SEXP fatherSEXP, SEXP motherSEXP, SEXP clone_ofSEXP, SEXP pairsSEXP, SEXP seedSEXP, SEXP map_mbSEXP, SEXP map_cm_maleSEXP, SEXP map_cm_femaleSEXP, SEXP len_maleSEXP, SEXP len_femaleSEXP, SEXP nu_maleSEXP, SEXP p_maleSEXP, SEXP nu_femaleSEXP, SEXP p_femaleSEXP, SEXP nthreadsSEXP, SEXP loci_chromSEXP, SEXP loci_mbSEXP, SEXP aa_pairsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -198,7 +198,7 @@ END_RCPP
 }
 // relative_pairs_cpp
 List relative_pairs_cpp(IntegerVector family, IntegerVector father, IntegerVector mother, IntegerVector clone_of);
-RcppExport SEXP _ETFD_PGS_relative_pairs_cpp(SEXP familySEXP, SEXP fatherSEXP, SEXP motherSEXP, SEXP clone_ofSEXP) {
+RcppExport SEXP _nanunanu_relative_pairs_cpp(SEXP familySEXP, SEXP fatherSEXP, SEXP motherSEXP, SEXP clone_ofSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -212,23 +212,23 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_ETFD_PGS_pack_haps_cpp", (DL_FUNC) &_ETFD_PGS_pack_haps_cpp, 1},
-    {"_ETFD_PGS_unpack_haps_cpp", (DL_FUNC) &_ETFD_PGS_unpack_haps_cpp, 2},
-    {"_ETFD_PGS_draw_haps_cpp", (DL_FUNC) &_ETFD_PGS_draw_haps_cpp, 3},
-    {"_ETFD_PGS_score_haps_cpp", (DL_FUNC) &_ETFD_PGS_score_haps_cpp, 2},
-    {"_ETFD_PGS_dom_score_cpp", (DL_FUNC) &_ETFD_PGS_dom_score_cpp, 4},
-    {"_ETFD_PGS_aa_score_cpp", (DL_FUNC) &_ETFD_PGS_aa_score_cpp, 5},
-    {"_ETFD_PGS_meiosis_free_cpp", (DL_FUNC) &_ETFD_PGS_meiosis_free_cpp, 3},
-    {"_ETFD_PGS_dosage_cpp", (DL_FUNC) &_ETFD_PGS_dosage_cpp, 4},
-    {"_ETFD_PGS_am_swap_cpp", (DL_FUNC) &_ETFD_PGS_am_swap_cpp, 9},
-    {"_ETFD_PGS_gametes_cpp", (DL_FUNC) &_ETFD_PGS_gametes_cpp, 6},
-    {"_ETFD_PGS_meiosis_apply_cpp", (DL_FUNC) &_ETFD_PGS_meiosis_apply_cpp, 7},
-    {"_ETFD_PGS_ibd_pairs_cpp", (DL_FUNC) &_ETFD_PGS_ibd_pairs_cpp, 20},
-    {"_ETFD_PGS_relative_pairs_cpp", (DL_FUNC) &_ETFD_PGS_relative_pairs_cpp, 4},
+    {"_nanunanu_pack_haps_cpp", (DL_FUNC) &_nanunanu_pack_haps_cpp, 1},
+    {"_nanunanu_unpack_haps_cpp", (DL_FUNC) &_nanunanu_unpack_haps_cpp, 2},
+    {"_nanunanu_draw_haps_cpp", (DL_FUNC) &_nanunanu_draw_haps_cpp, 3},
+    {"_nanunanu_score_haps_cpp", (DL_FUNC) &_nanunanu_score_haps_cpp, 2},
+    {"_nanunanu_dom_score_cpp", (DL_FUNC) &_nanunanu_dom_score_cpp, 4},
+    {"_nanunanu_aa_score_cpp", (DL_FUNC) &_nanunanu_aa_score_cpp, 5},
+    {"_nanunanu_meiosis_free_cpp", (DL_FUNC) &_nanunanu_meiosis_free_cpp, 3},
+    {"_nanunanu_dosage_cpp", (DL_FUNC) &_nanunanu_dosage_cpp, 4},
+    {"_nanunanu_am_swap_cpp", (DL_FUNC) &_nanunanu_am_swap_cpp, 9},
+    {"_nanunanu_gametes_cpp", (DL_FUNC) &_nanunanu_gametes_cpp, 6},
+    {"_nanunanu_meiosis_apply_cpp", (DL_FUNC) &_nanunanu_meiosis_apply_cpp, 7},
+    {"_nanunanu_ibd_pairs_cpp", (DL_FUNC) &_nanunanu_ibd_pairs_cpp, 20},
+    {"_nanunanu_relative_pairs_cpp", (DL_FUNC) &_nanunanu_relative_pairs_cpp, 4},
     {NULL, NULL, 0}
 };
 
-RcppExport void R_init_ETFD_PGS(DllInfo *dll) {
+RcppExport void R_init_nanunanu(DllInfo *dll) {
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
 }

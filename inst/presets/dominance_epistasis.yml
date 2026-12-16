@@ -1,5 +1,5 @@
 # =============================================================================
-# ETFD.PGS preset: dominance_epistasis
+# nanunanu preset: dominance_epistasis
 # =============================================================================
 # Dominance and additive-by-additive epistasis
 #
@@ -12,8 +12,8 @@
 # population: size, and the numbers of CVs, for final analyses.
 title: "Dominance and additive-by-additive epistasis"
 description: >
-  A trait with non-additive genetic variance: dominance (0.15) and additive-
-  by-additive epistasis (0.10) besides additive variance (0.35). MZ twins
+  A trait with non-additive genetic variance: dominance (0.15) and
+  additive-by-additive epistasis (0.10) besides additive variance (0.35). MZ twins
   share all of it, DZ twins and siblings a quarter of the dominance and a
   quarter of the epistasis, parents and children none of the dominance; so the
   MZ correlation is more than twice the DZ correlation. pihat.csv gives each

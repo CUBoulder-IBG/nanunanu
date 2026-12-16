@@ -1,0 +1,471 @@
+```{r gs-setup, include = FALSE}
+library(nanunanu)
+options(nanunanu.threads = 2, width = 90, datatable.print.class = FALSE,
+        datatable.print.topn = 8, digits = 4)
+gs_dir <- file.path(tempdir(), "nanunanu-getting-started")
+unlink(gs_dir, recursive = TRUE)
+dir.create(gs_dir)
+knitr::opts_knit$set(root.dir = gs_dir)
+knitr::opts_chunk$set(comment = "#>", collapse = FALSE, fig.width = 6.5, fig.height = 4.5,
+                      out.width = "90%", fig.align = "center")
+```
+
+# What nanunanu is for
+
+Family studies try to separate nature from nurture: how much of the resemblance
+between relatives comes from the genes they share, and how much from the
+environments they share or that one of them provides for the other. Twin
+studies, extended twin-family studies, adoption studies and, more recently,
+studies of parents and children with polygenic scores (PGS) all answer this
+question with statistical models, and every model rests on assumptions. Two
+processes make the question hard, because they tie nature and nurture together
+across generations:
+
+* **Assortative mating (AM).** Spouses resemble each other. When they resemble
+  each other on a heritable trait, alleles that raise the trait tend to come
+  together in their children. Over generations this raises the genetic
+  variance, makes relatives more alike and creates correlations between
+  variants that would otherwise be independent (Fisher, 1918). When people
+  sort on one trait with another (cross-trait AM), it also inflates genetic
+  correlations between traits (Border et al., 2022).
+* **Vertical transmission (VT).** Parents' traits shape the environment they
+  provide for their children. Because parents pass on both genes and this
+  family environment, a child's genes and family environment become
+  correlated, and parents' genes affect their children through the
+  environment as well as through inheritance: "genetic nurture" (Kong et al.,
+  2018).
+
+Both effects accumulate over generations, and their consequences depend on
+what exactly spouses sort on and what exactly parents transmit. A method that
+assumes the population is at equilibrium, that assortment is on the trait
+itself, or that there is no cross-trait assortment can be biased when these
+assumptions fail. The way to find out how biased, and how much data a method
+needs, is to apply it to data whose generating process is known.
+
+nanunanu produces such data. It simulates a human population forward in time,
+generation by generation, with genotypes at causal variants, assortative mating
+on any combination of traits and components, vertical transmission from any
+parental characteristic, and optional population stratification. From the last
+generations it samples the families of a chosen study design. Alongside the
+data it gives the **true values** of the quantities a method tries to estimate:
+
+* the exact **expected** covariance between every kind of relative, and the
+  covariance **realized** in the simulated sample;
+* the true parameters of the SEM-PGS model of parents, children and their
+  haplotypic polygenic scores (Balbona et al., 2021; Lyu et al., 2026), expected
+  and realized;
+* each person's true variance components (the PGS part and the latent part of
+  the genetic value, family environment, sibling, twin and unique environment),
+  so that any derived quantity can be computed.
+
+The name: **na**ture and **nu**rture in one generation give rise to
+**na**ture and **nu**rture in the next (and Mork's greeting in *Mork & Mindy*).
+nanunanu succeeds two tools of the Keller lab, GeneEvolve (Tahmasbi & Keller,
+2017) and the simulations used to evaluate SEM-PGS.
+
+## The kinds of data it simulates
+
+| Design (`design:`) | Who is sampled | Typical uses |
+|---|---|---|
+| `nuclear` | Two parents and their children; `index_sibship: {min: 1, max: 2}` gives trios and quads | SEM-PGS and other trio models with transmitted and non-transmitted haplotypic PGS; within-family GWAS; parent-offspring designs |
+| `etfd` | A twin pair (half MZ, half DZ), its siblings, their parents, spouses and children; optionally grandparents, aunts and uncles with spouses, cousins and in-laws | Extended twin-family models (Keller et al., 2009); classical twin models under AM and VT; models with measured relatedness |
+| `efd` | The same families without twins | Sibling, avuncular and cousin designs; family designs with PGS |
+| `adoption` | As `efd`, with one adoptee per family, the adoptee's birth parents and biological siblings | Adoption designs, with optional selective placement and prenatal (birth-parent) influences |
+
+Every design can have one to three traits, binary traits, sex differences, age
+moderation, dominance and epistasis. Every person carries the study's
+haplotypic PGS (`PGS_Tp`, `PGS_Tm`, `PGS_NTp`, `PGS_NTm`); `make_pgs()` builds
+further PGS with noisy or GWAS-based weights. Extended designs also give each
+pair of genetic relatives its realized proportion of the genome shared identical
+by descent (pihat), from crossovers simulated on a real, sex-specific genetic
+map with crossover interference. The whole population of the last generations
+can be written as well, for designs that need more than one family at a time
+(deeper pedigrees, population samples, GWAS).
+
+## Efficiency
+
+The simulation is written for the sizes of modern family studies. Genomes are
+stored bit-packed, the inner loops (mating, meiosis on the genetic map,
+identity by descent) are in C++ and run in parallel threads, and only the
+generations and people a design needs are kept. As a guide, on a machine
+with two cores and 500 + 500 causal variants: 10,000 extended twin families
+(core relatives) take about a minute and 1 GB of memory, 100,000 about eight
+minutes and 8 GB, and 50,000 nuclear families under a minute; more cores make
+the pedigree steps faster. `preview()` estimates the run time and
+memory of any settings file before anything runs, and warns when a run would
+not fit in memory.
+
+# Settings files
+
+A simulation is described by one small plain-text file in **YAML**, a format
+for structured settings that is easy to read and write by hand. Here is a
+complete settings file for two traits:
+
+```yaml
+traits: [edu, bmi]           # the only required setting
+design: etfd
+variance:
+  A_pgs:    [0.12, 0.10]     # one value per trait
+  A_latent: [0.28, 0.40]
+mating:
+  r: [[0.40, -0.05],         # a matrix is a list of rows
+      [-0.05, 0.20]]
+```
+
+The rules are few. Each line is `key: value`. Indentation (spaces, not tabs)
+shows what belongs to what: `A_pgs` belongs to `variance`. Lists are written in
+square brackets, `[a, b]`, and a matrix is a list of rows. Everything after `#`
+is a comment. One trap: YAML reads the unquoted words `y`, `n`, `yes`, `no`,
+`on`, `off`, `true` and `false` as yes/no values, so a trait called `y` must be
+written `"y"`.
+
+Every setting has a default, so a file lists only what differs from it.
+`write_template("my_sim.yml")` writes a file with every setting, its default
+and an explanation; `use_preset()` copies one of 22 ready-made files (see the
+vignette *Presets*); the vignette *Settings reference* describes every setting.
+
+Why a file rather than function arguments? Because a simulation is then fully
+described by one small file that can be kept, shared, put under version
+control and run again. Every run also writes `resolved_spec.yml`: the settings
+actually used, with every default filled in and the seed that was drawn, so
+that running that file reproduces the run exactly, even after the package's
+defaults change.
+
+# Check first, then run
+
+Under assortative mating and vertical transmission the variances of the target
+generation are not the ones typed into the file: the file sets the base
+population (generation 0), and AM and VT then change the variances generation
+by generation until they settle (or not, if too few generations are
+simulated). Some combinations of settings are impossible (a negative unique
+environment, correlations that cannot hold jointly, a parenting phenotype made
+only of the family environment). And extended designs with large samples can
+need gigabytes of memory.
+
+nanunanu therefore separates checking from running. Because the expected value
+of every variance and covariance follows exactly from the settings by matrix
+algebra, `preview()` can show in well under a second what the settings imply,
+without simulating anything:
+
+1. **Problems.** Every error and warning in the file, all at once, with line
+   numbers and suggested fixes (misspelled keys get a "did you mean").
+2. **Settings** that differ from their defaults, and the main defaults in effect.
+3. **The generation-0 variance decomposition**, including the family-environment
+   variance implied by the transmission paths and the unique environment left
+   over.
+4. **The projected trajectory** of the variances, the genetic variance, the
+   family-environment variance and the gene-environment covariance over the
+   generations, and whether equilibrium is reached.
+5. **The size of the data set**: people, columns, files, and how the population
+   will be enlarged if needed.
+6. **Run time and memory.**
+
+`simulate()` runs the same checks before it starts and refuses to run a file
+with errors. `expected_relatives()` lists the expected covariance of every
+kind of relative, and `preview(..., plot = TRUE)` draws the expected
+trajectory.
+
+# Why simulate, and why it is hard with existing tools
+
+Simulation answers questions that analytic work cannot answer easily: whether
+an estimator is unbiased when the model's assumptions hold, how biased it is
+when they do not, how large its standard errors are in samples of realistic
+size and structure, and how many families a study needs. It is also the
+clearest way to teach what AM and VT do.
+
+Data of this kind are hard to produce with general tools:
+
+* **Drawing relatives from a model-implied covariance matrix** (for example,
+  data generated from a fitted structural equation model) is fast, but the data
+  are only as right as the algebra of the model that generated them, which is
+  circular when that model is the one being tested; and such data have no
+  genotypes, no haplotypic PGS and no realized relatedness.
+* **Coalescent simulators** such as msprime (Baumdicker et al., 2022) generate
+  genomes very efficiently by tracing ancestry backwards in time, under
+  random mating; mate choice that depends on phenotypes, which do not exist
+  until genomes do, does not fit this framework.
+* **General forward-time simulators** such as SLiM (Haller & Messer, 2019) and
+  simuPOP (Peng & Kimmel, 2005) are flexible enough to model assortative mating
+  and families, but the user must program the phenotype model, a mating scheme
+  that reaches given spouse correlations on several traits, vertical
+  transmission, the sampling of family designs and the output, and they do not
+  provide the expected values needed to check that the program is right.
+* **Pedigree simulators** such as Ped-sim (Caballero et al., 2019) simulate
+  realistic genotypes and identity by descent in specified pedigrees, but not
+  phenotypes shaped by mate choice and family environment.
+
+nanunanu does all of these steps for the designs and models of behaviour
+genetics, and computes the exact expectations alongside, so every run checks
+itself.
+
+# A complete example: extended twin families and adoption families
+
+Suppose a workshop needs data to fit extended twin-family and adoption models
+to two traits, educational attainment (`edu`) and body-mass index (`bmi`), with
+measured relatedness and polygenic scores. Spouses assort on both traits
+(more strongly on education) and a little across them; parents' education and
+BMI shape their children's environment; the two traits are modestly negatively
+correlated genetically.
+
+## Write the settings file
+
+The chunk below writes the file `study.yml` (in practice, start from
+`write_template()` or a preset and edit it). The sizes are small so that this
+example runs in seconds; final analyses would use larger samples, a larger
+population and more causal variants.
+
+```{cat, engine.opts = list(file = "study.yml", lang = "yaml")}
+title: "ETFD and adoption families for the workshop"
+description: >
+  Two traits under assortative mating and vertical transmission, sampled as
+  extended twin families; the same settings with design: adoption give the
+  adoption families.
+traits: [edu, bmi]
+design: etfd
+n_families: 400
+seed: 2027
+variance:
+  A_pgs:    [0.12, 0.10]   # variance captured by the study's PGS (its R2 in generation 0)
+  A_latent: [0.28, 0.40]   # genetic variance the PGS misses
+  S:        [0.05, 0.03]   # sibling environment
+  TW:       [0.02, 0.02]   # twin environment
+correlation:
+  A: -0.2                  # genetic correlation of edu and bmi
+  E: -0.1
+mating:
+  r: [[0.40, -0.05],       # rows: husband's edu, bmi; columns: wife's edu, bmi
+      [-0.05, 0.20]]
+vt:
+  f: [[0.15, 0.00],        # rows: child's family environment for edu, bmi;
+      [0.00, 0.05]]        # columns: parent's edu, bmi
+population:
+  size: 8000
+  generations: 10
+genetics:
+  n_cv_pgs: 200
+  n_cv_latent: 200
+gwas:
+  n_heldout: 3000
+output:
+  directory: study_etfd
+  pihat: true
+```
+
+## Preview
+
+```{r gs-preview}
+preview("study.yml")
+```
+
+Section 3 shows the variance decomposition in the base population: the
+family-environment variance F is not entered but follows from the paths
+`f` (here 0.045 for education), and the unique environment E is what is left.
+Section 4 shows that AM and VT raise the variance of education from 1 to about
+1.44 and that the population is at equilibrium after ten generations. The same
+trajectory can be drawn:
+
+```{r gs-preview-plot, results = "hide", fig.height = 4}
+preview("study.yml", plot = TRUE, print = FALSE)
+```
+
+The expected covariance of every kind of relative is available before
+simulating, too:
+
+```{r gs-expected}
+ex <- expected_relatives("study.yml")
+ex[ex$trait1 == "edu" & ex$trait2 == "edu" &
+     ex$relationship %in% c("MZ twins", "DZ twins", "father-child", "spouses (parents)",
+                            "adoptive father-adoptee", "birth father-adoptee"),
+   c("relationship", "expected_cov", "expected_cor")]
+```
+
+## Simulate the twin families and the adoption families
+
+```{r gs-sim-twins}
+twins <- simulate("study.yml")
+```
+
+The adoption families use the same file with two settings changed by
+`override`, which takes a list nested like the file:
+
+```{r gs-sim-adopt}
+adopt <- simulate("study.yml",
+                  override = list(design = "adoption",
+                                  output = list(directory = "study_adopt")))
+```
+
+The warning is one of the checks: the adoption design samples no twins, so the
+twin environment `TW` is shared by no one in these data and acts as part of the
+unique environment. It changes nothing else, so the expected covariances of
+the relatives both designs have in common are identical in the two runs.
+
+The two runs are two independent populations with the same settings, as two
+studies drawn from the same population would be. Analyses that combine them
+should treat their families as independent, which they are.
+
+## What a run writes
+
+```{r gs-files}
+twins
+```
+
+`data.csv` has one row per person: identifiers and family links, the role of
+each person in the family, age and sex, each trait (`Y_edu`, `Y_bmi`), every
+true component of each trait (`Apgs_`, `Alat_`, `F_`, `S_`, `TW_`, `E_`), the
+mating and parenting phenotypes, and the haplotypic PGS.
+
+```{r gs-data}
+d <- data.table::fread(file.path(twins$directory, "data.csv"))
+table(d$role)
+head(d[, .(Famid, ID, role, zygosity, age, male, Y_edu, Apgs_edu, Alat_edu, F_edu,
+           dPGS_edu)], 6)
+```
+
+Most twin-family software wants one row per family. `to_wide()` gives that, with
+the same columns for every design, so the two runs can be stacked:
+
+```{r gs-wide}
+w_twins <- to_wide(twins)
+w_adopt <- to_wide(adopt)
+dim(w_twins)
+identical(names(w_twins), names(w_adopt))
+```
+
+The message reports relatives left out because a family had more of them than
+the wide layout has columns for (by default four index siblings and three
+children per index person; see `?to_wide`).
+
+## Measured relatedness
+
+`pihat.csv` lists every pair of genetic relatives within a family with its
+expected relatedness (from the pedigree) and the proportion of the genome it
+actually shares identical by descent (`pihat`); here its mean and standard
+deviation by kind of relative:
+
+```{r gs-pihat}
+ph <- data.table::fread(file.path(twins$directory, "pihat.csv"))
+print(ph[, .(pairs = .N, expected = mean(expected), mean = round(mean(pihat), 4),
+             sd = round(sd(pihat), 4)), by = relationship], row.names = FALSE)
+```
+
+Parents and children share exactly half their genome and MZ twins all of it;
+other relatives vary around their expected value, by as much as real relatives
+do. `add_pihat()` puts these values into the wide data, one column per pair of
+slots:
+
+```{r gs-addpihat}
+w_twins <- add_pihat(w_twins, twins)
+w_adopt <- add_pihat(w_adopt, adopt)
+summary(w_twins[zygosity == "DZ", pihat__index1__index2])
+grep("^pihat__index1__", names(w_adopt), value = TRUE)
+```
+
+Columns are named `pihat__<slot1>__<slot2>`. In the adoption families `index1`
+is the adoptee, so it has pihat columns with its own children, its birth
+parents and its biological siblings, but none with its adoptive parents or
+adoptive siblings.
+
+## True and realized resemblance of relatives
+
+`relatives_cov.csv` gives, for every kind of relative pair, the expected
+covariance and correlation beside those realized in the sample. Here the
+adoptees' resemblance to their adoptive and birth parents, which separates
+vertical transmission from inheritance:
+
+```{r gs-relcov}
+rc <- data.table::fread(file.path(adopt$directory, "relatives_cov.csv"))
+rc[trait1 == "edu" & trait2 == "edu" & n_pairs > 0 &
+     relationship %in% c("adoptive father-adoptee", "adoptive mother-adoptee",
+                         "birth father-adoptee", "birth mother-adoptee",
+                         "adoptive siblings", "biological siblings reared apart"),
+   .(relationship, n_pairs, expected_cor, realized_cor)]
+```
+
+A plot compares every row at once; points should scatter around the line
+y = x, more tightly for relationships with more pairs:
+
+```{r gs-relplot, fig.height = 5}
+plot(twins, type = "relatives")
+```
+
+## Polygenic scores and their true SEM-PGS parameters
+
+`data.csv` already holds the study's PGS as specified by `A_pgs`, and
+`pgs_truth.csv` its true SEM-PGS parameters (see the vignette *How nanunanu
+works*). A realistic PGS is noisier: `make_pgs()` builds one from the GWAS run
+in the held-out sample, with added noise so that it explains a chosen share of
+the variance, and reports the true parameters for that PGS:
+
+```{r gs-pgs}
+gwas <- make_pgs(twins, weights = "population", r2 = c(0.06, 0.05), label = "gwas")
+gwas
+```
+
+`add_pgs()` attaches the new scores to long or wide data:
+
+```{r gs-addpgs}
+w_twins <- add_pgs(w_twins, gwas)
+grep("^index1_dPGS", names(w_twins), value = TRUE)
+```
+
+## One data set for analysis
+
+`merge_designs()` stacks the long data of several runs, renumbering families
+and adding a `source` column:
+
+```{r gs-merge}
+both <- merge_designs(etfd = twins, adoption = adopt)
+both[, .(families = data.table::uniqueN(Famid), people = .N), by = source]
+```
+
+## Replicates and checking a run
+
+For bias or power studies, `nsim` (or `replicates: number` in the file) runs
+independent replicate populations, in parallel with `replicates: cores`. With
+three or more replicates, `check_sim()` compares the realized values with the
+expected ones and reports z-scores, which should scatter around 0 with
+standard deviation about 1:
+
+```{r gs-reps, eval = FALSE}
+reps <- simulate("study.yml", nsim = 20,
+                 override = list(output = list(directory = "study_reps")))
+check_sim(reps)
+plot(reps, type = "pgs_truth")
+```
+
+To vary a setting, loop over `override`:
+
+```{r gs-sweep, eval = FALSE}
+for (r in c(0, 0.2, 0.4)) {
+  simulate("study.yml", override = list(mating = list(r = diag(c(r, r))),
+                                        output = list(directory = paste0("am_", r))))
+}
+```
+
+# Where to go next
+
+* *Settings reference*: every setting, its default and meaning.
+* *Presets*: the 22 ready-made settings files and what each shows.
+* *How nanunanu works*: the simulation, the expected values, the SEM-PGS
+  notation and how the package was validated.
+* *Limitations, pitfalls and FAQ*.
+* In R: `?nanunanu` (overview, glossary, output files), `?simulate`, `?preview`,
+  `?make_pgs`, `?to_wide`.
+
+# References
+
+* Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. *Behavior Genetics*, 51, 264–278. https://doi.org/10.1007/s10519-020-10032-w
+* Baumdicker, F., et al. (2022). Efficient ancestry and mutation simulation with msprime 1.0. *Genetics*, 220, iyab229. https://doi.org/10.1093/genetics/iyab229
+* Border, R., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. *Science*, 378, 754–761. https://doi.org/10.1126/science.abo2059
+* Caballero, M., et al. (2019). Crossover interference and sex-specific genetic maps shape identical by descent sharing in close relatives. *PLoS Genetics*, 15, e1007979. https://doi.org/10.1371/journal.pgen.1007979
+* Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. *Transactions of the Royal Society of Edinburgh*, 52, 399–433. https://doi.org/10.1017/S0080456800012163
+* Haller, B. C., & Messer, P. W. (2019). SLiM 3: forward genetic simulations beyond the Wright–Fisher model. *Molecular Biology and Evolution*, 36, 632–637. https://doi.org/10.1093/molbev/msy228
+* Keller, M. C., et al. (2009). Modeling extended twin family data I: description of the Cascade model. *Twin Research and Human Genetics*, 12, 8–18. https://doi.org/10.1375/twin.12.1.8
+* Kong, A., et al. (2018). The nature of nurture: effects of parental genotypes. *Science*, 359, 424–428. https://doi.org/10.1126/science.aan6877
+* Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. *eLife*, 15, RP109470 (reviewed preprint). https://doi.org/10.7554/eLife.109470.1
+* Peng, B., & Kimmel, M. (2005). simuPOP: a forward-time population genetics simulation environment. *Bioinformatics*, 21, 3686–3687. https://doi.org/10.1093/bioinformatics/bti584
+* Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. *Bioinformatics*, 33, 294–296. https://doi.org/10.1093/bioinformatics/btw606
+
+```{r gs-cleanup, include = FALSE}
+knitr::opts_knit$set(root.dir = NULL)
+```

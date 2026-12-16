@@ -1,0 +1,13 @@
+---
+title: "How nanunanu works, and how it was checked"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{How nanunanu works, and how it was checked}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r child = "parts/methods.Rmd"}
+```

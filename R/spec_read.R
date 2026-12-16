@@ -38,14 +38,14 @@
 #'   file, nested like the file, for example
 #'   \code{list(mating = list(r = 0.3), seed = 7)}. Handy for running one file
 #'   with several values of a parameter.
-#' @return An object of class \code{etfd_spec}: a nested list of every
+#' @return An object of class \code{nanunanu_spec}: a nested list of every
 #'   setting, with the model derived from it attached as an attribute.
 #'   Printing it shows the settings.
 #' @seealso \code{\link{write_template}} for a commented file listing every
 #'   setting; \code{\link{write_resolved_spec}}.
 #' @export
 read_spec <- function(file, override = NULL) {
-  if (inherits(file, "etfd_spec")) {
+  if (inherits(file, "nanunanu_spec")) {
     if (is.null(override)) return(file)
     raw <- attr(file, "raw"); lines <- attr(file, "lines"); src <- attr(file, "file")
   } else {
@@ -105,7 +105,7 @@ read_spec <- function(file, override = NULL) {
   dd <- .design_defaults(spec$design %||% "nuclear")
   for (p in names(dd)) if (is.null(.get_path(spec, p))) spec <- .set_path(spec, p, dd[[p]])
 
-  structure(spec, class = "etfd_spec", raw = raw, lines = lines, file = src,
+  structure(spec, class = "nanunanu_spec", raw = raw, lines = lines, file = src,
             given = given, lmap = lmap, override = override) -> spec
 
   # 4. checks that combine settings -------------------------------------------
@@ -554,8 +554,8 @@ read_spec <- function(file, override = NULL) {
 }
 
 #' @export
-print.etfd_spec <- function(x, ...) {
-  cat("<etfd_spec> ", if (nzchar(x$title)) x$title else "(untitled)", "\n", sep = "")
+print.nanunanu_spec <- function(x, ...) {
+  cat("<nanunanu_spec> ", if (nzchar(x$title)) x$title else "(untitled)", "\n", sep = "")
   cat("  file:   ", attr(x, "file"), "\n", sep = "")
   cat("  traits: ", paste(x$traits, collapse = ", "), "\n", sep = "")
   cat("  design: ", x$design, "\n", sep = "")
@@ -592,7 +592,7 @@ write_resolved_spec <- function(spec, file, extra = list()) {
   x <- tomat(x)
   if (!is.null(extra$seed_used)) x$seed <- extra$seed_used
   if (length(extra)) x$run_info <- extra
-  hdr <- c(paste0("# Resolved ETFD.PGS specification (package version ", .pkg_version(), ")"),
+  hdr <- c(paste0("# Resolved nanunanu specification (package version ", .pkg_version(), ")"),
            paste0("# Written ", format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z"),
                   " from '", attr(spec, "file"), "'"),
            "# All defaults are filled in and 'seed' is the seed actually used, so running this",

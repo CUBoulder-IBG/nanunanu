@@ -1,5 +1,5 @@
 # =============================================================================
-# ETFD.PGS preset: strong_am_modest_pgs
+# nanunanu preset: strong_am_modest_pgs
 # =============================================================================
 # Strong assortative mating with a modest PGS
 #
@@ -16,8 +16,8 @@ description: >
   A trait like educational attainment: strong phenotypic assortment (spouse
   correlation 0.5) and a PGS that captures only a small share (0.05) of a
   heritability of 0.6. Most of the genetic correlation between spouses then
-  lies in the latent part, which the PGS does not see; the SEM-PGS latent-
-  score parameters (j, hc, ht in pgs_truth.csv) show how much is missed.
+  lies in the latent part, which the PGS does not see; the SEM-PGS
+  latent-score parameters (j, hc, ht in pgs_truth.csv) show how much is missed.
   Twenty generations let the population approach equilibrium.
 traits: [edu]
 design: nuclear

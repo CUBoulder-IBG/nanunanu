@@ -70,7 +70,7 @@
 #' }
 #' @export
 to_wide <- function(data, vars = NULL, caps = list(), replicate = 1, seed = NULL) {
-  if (inherits(data, "etfd_sim") || (is.character(data) && length(data) == 1 && dir.exists(data))) {
+  if (inherits(data, "nanunanu_sim") || (is.character(data) && length(data) == 1 && dir.exists(data))) {
     dir <- .rep_dir(data, replicate)
     data <- .read_table(.data_file(dir))
   }
@@ -86,7 +86,10 @@ to_wide <- function(data, vars = NULL, caps = list(), replicate = 1, seed = NULL
   vars <- unique(c("ID", vars))
   bad <- setdiff(vars, names(d))
   if (length(bad)) stop("Unknown column(s): ", paste(bad, collapse = ", "), call. = FALSE)
-  side <- if (is.null(d$side)) rep("", nrow(d)) else d$side
+  # side is empty for everyone in core designs, which fread() reads as an
+  # all-NA logical column: treat missing as ""
+  side <- if (is.null(d$side)) rep("", nrow(d)) else as.character(d$side)
+  side[is.na(side)] <- ""
   d$.slot <- NA_character_
   dropped <- list()
   note_drop <- function(kind, n) if (n > 0) dropped[[kind]] <<- (dropped[[kind]] %||% 0) + n
@@ -204,7 +207,7 @@ merge_designs <- function(..., replicate = 1) {
   nm[nm == ""] <- paste0("run", which(nm == ""))
   parts <- lapply(seq_along(x), function(i) {
     a <- x[[i]]
-    if (inherits(a, "etfd_sim") || (is.character(a) && length(a) == 1 && dir.exists(a))) {
+    if (inherits(a, "nanunanu_sim") || (is.character(a) && length(a) == 1 && dir.exists(a))) {
       dir <- .rep_dir(a, replicate)
       a <- .read_table(.data_file(dir))
     }

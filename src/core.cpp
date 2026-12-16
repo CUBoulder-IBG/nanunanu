@@ -1,4 +1,4 @@
-// Core compiled routines for ETFD.PGS
+// Core compiled routines for nanunanu
 #include <Rcpp.h>
 #include <vector>
 #include <cmath>

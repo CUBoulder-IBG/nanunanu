@@ -4,7 +4,7 @@
 \alias{write_template}
 \title{Write a commented settings file to start from}
 \usage{
-write_template(file = "etfd_pgs_spec.yml", overwrite = FALSE)
+write_template(file = "nanunanu_settings.yml", overwrite = FALSE)
 }
 \arguments{
 \item{file}{Where to write the file, for example \code{"my_sim.yml"}.}

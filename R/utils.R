@@ -61,7 +61,7 @@
 .cat <- function(..., quiet = FALSE) if (!quiet) cat(..., sep = "")
 
 .pkg_version <- function() {
-  as.character(tryCatch(utils::packageVersion("ETFD.PGS"), error = function(e) "dev"))
+  as.character(tryCatch(utils::packageVersion("nanunanu"), error = function(e) "dev"))
 }
 
 # Write a data frame/table as CSV or RDS.
@@ -100,11 +100,17 @@ utils::globalVariables(c("col", ".slot", "variable", "source", "Famid", "ID_sour
                          "Pedid", "ID", "Father_ID", "Mother_ID", "n_pairs", "realized_sample", "expected", "realized",
                          "se", "z", ".N"))
 
-# Memory tracing for development: options(ETFD.PGS.memtrace = TRUE) prints the
+# Memory tracing for development: options(nanunanu.memtrace = TRUE) prints the
 # resident and peak memory of the R process at labelled points.
 .memtrace <- function(label) {
-  if (!isTRUE(getOption("ETFD.PGS.memtrace"))) return(invisible())
+  if (!isTRUE(getOption("nanunanu.memtrace"))) return(invisible())
   st <- tryCatch(readLines("/proc/self/status"), error = function(e) character(0))
   g <- function(k) { x <- grep(k, st, value = TRUE); if (length(x)) as.numeric(gsub("[^0-9]", "", x)) / 1e6 else NA }
   message(sprintf("[mem] %-28s rss %.2f GB  peak %.2f GB  (%s)", label, g("VmRSS"), g("VmHWM"), format(Sys.time(), "%H:%M:%S")))
 }
+
+# stats::simulate is re-exported so that nanunanu::simulate("my.yml") works
+# (documented in ?simulate, whose topic is the methods for settings files)
+#' @importFrom stats simulate
+#' @rawNamespace export(simulate)
+NULL

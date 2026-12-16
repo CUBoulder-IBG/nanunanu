@@ -1,0 +1,102 @@
+---
+title: "nanunanu"
+author: "Matthew C. Keller"
+date: "Package version `r packageVersion('nanunanu')`, `r format(Sys.Date(), '%B %Y')`"
+documentclass: report
+classoption: [11pt, oneside]
+geometry: "margin=1in"
+mainfont: TeX Gyre Pagella
+sansfont: TeX Gyre Heros
+monofont: DejaVu Sans Mono
+monofontoptions: "Scale=0.80"
+linkcolor: blue
+urlcolor: blue
+toccolor: black
+output:
+  pdf_document:
+    latex_engine: xelatex
+    toc: true
+    toc_depth: 2
+    number_sections: true
+    highlight: tango
+    fig_caption: false
+    pandoc_args: ["--top-level-division=chapter", "--shift-heading-level-by=1"]
+header-includes:
+  - \usepackage{fvextra}
+  - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\},fontsize=\small}
+  - \RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines,breakanywhere,fontsize=\small}
+  - \usepackage{titlesec}
+  - \titleformat{\chapter}[display]{\normalfont\sffamily\huge\bfseries}{\chaptertitlename\ \thechapter}{12pt}{\Huge}
+  - \titlespacing*{\chapter}{0pt}{-20pt}{24pt}
+  - \titleformat*{\section}{\normalfont\sffamily\Large\bfseries}
+  - \titleformat*{\subsection}{\normalfont\sffamily\large\bfseries}
+  - \usepackage{etoolbox}
+  - \AtBeginEnvironment{longtable}{\small}
+  - \setlength{\emergencystretch}{3em}
+  - \usepackage{titling}
+  - \pretitle{\begin{center}\vspace*{2.5cm}\sffamily\fontsize{40}{46}\selectfont\bfseries}
+  - \posttitle{\par\end{center}\begin{center}\sffamily\LARGE User guide\par\vspace{0.6cm}\normalfont\large\itshape Nature and nurture, generation after generation:\\ forward-time simulation of family and polygenic-score data\par\end{center}\vspace{1.2cm}}
+  - \preauthor{\begin{center}\Large}
+  - \postauthor{\par\end{center}}
+  - \predate{\begin{center}\large}
+  - \postdate{\par\end{center}}
+---
+
+```{r guide-setup, include = FALSE}
+knitr::opts_chunk$set(fig.pos = "H")
+options(width = 84)
+```
+
+\chapter*{About this guide}
+\addcontentsline{toc}{chapter}{About this guide}
+
+**na·nu·na·nu**: nature and nurture in one generation give rise to nature and
+nurture in the next.
+
+nanunanu is an R package that simulates human populations forward in time,
+generation by generation, under assortative mating and vertical transmission,
+samples the families of common study designs (nuclear families, trios and
+quads, extended twin families, extended families and adoption families), and
+reports the true values of the quantities that family and polygenic-score
+methods try to estimate.
+
+This guide collects the package's five vignettes, which are also available in R
+with `browseVignettes("nanunanu")`:
+
+1. *Getting started*: what the package is for, settings files, checking before
+   running, and a complete example with extended twin families, adoption
+   families, measured relatedness and polygenic scores.
+2. *Settings reference*: every setting, its default and its meaning.
+3. *Presets*: the 22 ready-made settings files.
+4. *How nanunanu works*: the simulation, the expected values, the SEM-PGS
+   notation and how the package was checked.
+5. *Limitations, pitfalls and FAQ*.
+
+The code in this guide was run when the guide was built; the example sizes are
+small so that it runs in a few minutes. Help on every function is in R:
+start with `?nanunanu`.
+
+\chapter{Getting started}
+
+```{r child = "../parts/getting-started.Rmd"}
+```
+
+\chapter{Settings reference}
+
+```{r child = "../parts/settings.Rmd"}
+```
+
+\chapter{Presets: ready-made settings files}
+
+```{r child = "../parts/presets.Rmd"}
+```
+
+\chapter{How nanunanu works, and how it was checked}
+
+```{r child = "../parts/methods.Rmd"}
+```
+
+\chapter{Limitations, pitfalls and FAQ}
+
+```{r child = "../parts/limitations-faq.Rmd"}
+```

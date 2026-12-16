@@ -1,7 +1,7 @@
-Package: ETFD.PGS
+Package: nanunanu
 Type: Package
-Title: Forward-Time Simulation of Extended Twin-Family, Adoption and Polygenic Score Data
-Version: 0.4.0
+Title: Nature and Nurture, Generation After Generation: Forward-Time Simulation of Family and Polygenic Score Data
+Version: 0.5.0
 Authors@R: person("Matthew C.", "Keller", email = "matthew.c.keller@gmail.com",
     role = c("aut", "cre"))
 Description: Simulates populations forward in time under multivariate assortative
@@ -19,6 +19,7 @@ Encoding: UTF-8
 Depends: R (>= 4.1)
 Imports: Rcpp, yaml, data.table, MASS, stats, utils, parallel, graphics, grDevices
 LinkingTo: Rcpp
-Suggests: testthat (>= 3.0.0), R.utils
+Suggests: testthat (>= 3.0.0), R.utils, knitr, rmarkdown
+VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.0

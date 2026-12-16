@@ -2,7 +2,7 @@
 # files and printouts. Used to add a 'description' column to
 # pgs_truth.csv and pgs_<label>_truth.csv, so that the files explain
 # themselves. Notation follows Balbona et al. (2021) and Lyu et al. (2026);
-# see ?ETFD.PGS for full references.
+# see ?nanunanu for full references.
 
 .param_descriptions <- c(
   VY = paste("Phenotypic variance of each trait (diagonal) and covariance between traits (off-diagonal) in the",

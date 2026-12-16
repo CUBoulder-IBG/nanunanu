@@ -110,7 +110,7 @@
 #'     the father's and mother's haplotypic PGS created by assortative mating).
 #'     Every quantity is listed and explained in words in the
 #'     \code{description} column of the output, and in
-#'     \code{\link{ETFD.PGS-package}}.
+#'     \code{\link{nanunanu-package}}.
 #' }
 #' Nothing about the simulated population changes when you build a different
 #' PGS: the genetic effects, the variance components, assortative mating and
@@ -233,7 +233,7 @@
 #'   \code{pgs_<label>_truth.csv} (true parameters) into the run directory
 #'   (default \code{TRUE}).
 #'
-#' @return An object of class \code{etfd_pgs}, a list with
+#' @return An object of class \code{nanunanu_pgs}, a list with
 #' \describe{
 #'   \item{\code{scores}}{A data.table with one row per sampled person:
 #'     \code{ID}, then \code{dPGS_<label>_<trait>}, \code{PGS_Tp_...},
@@ -260,7 +260,7 @@
 #' Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
 #'
 #' Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
-#' @seealso \code{\link{ETFD.PGS-package}} for a glossary and the meaning of
+#' @seealso \code{\link{nanunanu-package}} for a glossary and the meaning of
 #'   every parameter name; \code{\link{simulate}}.
 #' @examples
 #' \dontrun{
@@ -289,7 +289,7 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
       c(population = "pop", direct = "direct")[[weights]]
   if (!grepl("^[A-Za-z0-9_]*$", label)) stop("'label' may contain only letters, digits and underscores.", call. = FALSE)
   if (is.null(hb$model))
-    stop("This run was made by an older version of ETFD.PGS that did not save everything make_pgs() ",
+    stop("This run was made by an older version of nanunanu that did not save everything make_pgs() ",
          "needs. Re-run simulate().", call. = FALSE)
   df <- .data_file(dir)
   d <- if (is.na(df)) NULL else .read_table(df)
@@ -305,7 +305,7 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
     res$truth_file <- file.path(dir, paste0("pgs", lab, "_truth.csv"))
     data.table::fwrite(res$truth, res$truth_file)
   }
-  structure(res, class = "etfd_pgs")
+  structure(res, class = "nanunanu_pgs")
 }
 
 # The work behind make_pgs(), also called by simulate() for the specified PGS.
@@ -410,7 +410,7 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
 }
 
 .rep_dir <- function(sim, replicate = 1) {
-  if (inherits(sim, "etfd_sim")) return(sim$replicates[[replicate]]$directory)
+  if (inherits(sim, "nanunanu_sim")) return(sim$replicates[[replicate]]$directory)
   if (is.character(sim) && dir.exists(sim)) {
     if (file.exists(file.path(sim, "haplotypes.rds"))) return(normalizePath(sim))
     d <- file.path(sim, sprintf("rep%03d", replicate))
@@ -421,9 +421,9 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
 
 
 #' @export
-print.etfd_pgs <- function(x, ...) {
+print.nanunanu_pgs <- function(x, ...) {
   i <- x$info
-  cat("<etfd_pgs> weights = '", i$weights, "', scale = '", i$scale, "'",
+  cat("<nanunanu_pgs> weights = '", i$weights, "', scale = '", i$scale, "'",
       if (i$gwas_adjust) ", ancestry-adjusted GWAS", "\n\n", sep = "")
   tab <- data.frame(trait = i$traits, r2_target = if (is.null(i$r2_target)) NA else i$r2_target,
                     r2_achieved = round(i$r2_achieved, 4), r2_max_no_noise = round(i$r2_max, 4),
@@ -454,7 +454,7 @@ print.etfd_pgs <- function(x, ...) {
   if (!is.null(x$truth_file)) cat("True values written to: ", x$truth_file, "\n", sep = "")
   cat("Merge the scores with the main data by 'ID'. True SEM-PGS values (expected and\n",
       "realized in the sample) for this PGS, each explained in words, are in x$truth.\n",
-      "Parameter names follow Lyu et al. (2026, eLife); see ?ETFD.PGS for a glossary.\n", sep = "")
+      "Parameter names follow Lyu et al. (2026, eLife); see ?nanunanu for a glossary.\n", sep = "")
   invisible(x)
 }
 
@@ -468,11 +468,11 @@ print.etfd_pgs <- function(x, ...) {
 #'
 #' @param dir The output directory of a run (the \code{output: directory}
 #'   setting).
-#' @return An object of class \code{etfd_sim} listing the replicate
+#' @return An object of class \code{nanunanu_sim} listing the replicate
 #'   directories and their files. Printing it lists the files.
 #' @examples
 #' \dontrun{
-#' sim <- load_sim("etfd_pgs_output")
+#' sim <- load_sim("nanunanu_output")
 #' pgs <- make_pgs(sim)
 #' }
 #' @export
@@ -483,12 +483,12 @@ load_sim <- function(dir) {
   structure(list(directory = normalizePath(dir),
                  replicates = lapply(reps, function(r) list(directory = normalizePath(r),
                                                             files = list.files(r, full.names = TRUE))),
-                 spec = NULL), class = "etfd_sim")
+                 spec = NULL), class = "nanunanu_sim")
 }
 
 #' @export
-print.etfd_sim <- function(x, ...) {
-  cat("<etfd_sim> ", length(x$replicates), " replicate(s) in ", x$directory, "\n", sep = "")
+print.nanunanu_sim <- function(x, ...) {
+  cat("<nanunanu_sim> ", length(x$replicates), " replicate(s) in ", x$directory, "\n", sep = "")
   r1 <- x$replicates[[1]]
   if (!is.null(r1$files)) cat("Files (replicate 1):\n", paste0("  ", basename(unlist(r1$files)), "\n"), sep = "")
   cat("data.csv already holds the specified PGS (dPGS_, PGS_Tp_, PGS_Tm_, PGS_NTp_, PGS_NTm_), and\n",

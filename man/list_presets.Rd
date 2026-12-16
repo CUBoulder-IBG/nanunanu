@@ -22,7 +22,7 @@ use_preset(name, file = paste0(name, ".yml"), overwrite = FALSE)
   file path, invisibly.
 }
 \description{
-ETFD.PGS comes with settings files for common questions: classical
+nanunanu comes with settings files for common questions: classical
 designs, SEM-PGS scenarios, assortative mating of several kinds, extended
 twin-family, adoption and trio designs, sex and age effects, non-additive
 genetic effects and binary traits. \code{list_presets()} lists them with

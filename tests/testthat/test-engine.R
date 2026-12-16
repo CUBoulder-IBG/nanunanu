@@ -14,9 +14,9 @@ test_that("meiosis transmits one parental allele at every locus", {
   set.seed(1)
   H1 <- matrix(as.raw(rbinom(200, 1, .5)), 10); H2 <- matrix(as.raw(rbinom(200, 1, .5)), 10)
   par <- sample.int(10, 50, replace = TRUE)
-  P1 <- ETFD.PGS:::pack_haps_cpp(H1); P2 <- ETFD.PGS:::pack_haps_cpp(H2)
-  expect_identical(ETFD.PGS:::unpack_haps_cpp(P1, 20L), H1)
-  C <- ETFD.PGS:::unpack_haps_cpp(ETFD.PGS:::meiosis_free_cpp(P1, P2, par), 20L)
+  P1 <- nanunanu:::pack_haps_cpp(H1); P2 <- nanunanu:::pack_haps_cpp(H2)
+  expect_identical(nanunanu:::unpack_haps_cpp(P1, 20L), H1)
+  C <- nanunanu:::unpack_haps_cpp(nanunanu:::meiosis_free_cpp(P1, P2, par), 20L)
   ok <- (C == H1[par, ]) | (C == H2[par, ])
   expect_true(all(ok))
   # each locus comes from haplotype 1 about half the time
@@ -24,8 +24,8 @@ test_that("meiosis transmits one parental allele at every locus", {
   expect_equal(mean(C[differ] == H1[par, ][differ]), 0.5, tolerance = 0.1)
   # packed scores and dosages equal the unpacked ones
   W <- matrix(rnorm(40), 20)
-  expect_equal(ETFD.PGS:::score_haps_cpp(P1, W), matrix(as.integer(H1), 10) %*% W)
-  expect_equal(ETFD.PGS:::dosage_cpp(P1, P2, 1:10, 1:20), matrix(as.integer(H1) + as.integer(H2), 10))
+  expect_equal(nanunanu:::score_haps_cpp(P1, W), matrix(as.integer(H1), 10) %*% W)
+  expect_equal(nanunanu:::dosage_cpp(P1, P2, 1:10, 1:20), matrix(as.integer(H1) + as.integer(H2), 10))
 })
 
 test_that("a small simulation runs end to end and is internally consistent", {

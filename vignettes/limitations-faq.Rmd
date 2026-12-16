@@ -1,0 +1,13 @@
+---
+title: "Limitations, pitfalls and FAQ"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{Limitations, pitfalls and FAQ}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r child = "parts/limitations-faq.Rmd"}
+```

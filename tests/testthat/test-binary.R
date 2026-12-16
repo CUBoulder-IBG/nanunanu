@@ -1,8 +1,8 @@
 test_that("tetrachoric correlation recovers the liability correlation", {
   set.seed(1)
   n <- 20000; z1 <- rnorm(n); z2 <- 0.6 * z1 + sqrt(1 - 0.6^2) * rnorm(n)
-  expect_equal(ETFD.PGS:::.tetrachoric(as.integer(z1 > 1), as.integer(z2 > 0.5)), 0.6, tolerance = 0.05)
-  expect_equal(ETFD.PGS:::.pbvn_upper(0, 0, 0.5), 1 / 4 + asin(0.5) / (2 * pi), tolerance = 1e-8)
+  expect_equal(nanunanu:::.tetrachoric(as.integer(z1 > 1), as.integer(z2 > 0.5)), 0.6, tolerance = 0.05)
+  expect_equal(nanunanu:::.pbvn_upper(0, 0, 0.5), 1 / 4 + asin(0.5) / (2 * pi), tolerance = 1e-8)
 })
 
 test_that("binary traits: threshold on the liability, requested prevalence, GWAS of the 0/1 outcome", {

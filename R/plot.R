@@ -42,7 +42,7 @@
 #' plot(sim, type = "pgs_truth")
 #' }
 #' @export
-plot.etfd_sim <- function(x, type = c("trajectory", "relatives", "pgs_truth", "age", "mating"), ...) {
+plot.nanunanu_sim <- function(x, type = c("trajectory", "relatives", "pgs_truth", "age", "mating"), ...) {
   type <- match.arg(type)
   switch(type,
          trajectory = .plot_trajectory(.sim_model(x)$traj, .sim_gensum(x), ...),
@@ -55,8 +55,8 @@ plot.etfd_sim <- function(x, type = c("trajectory", "relatives", "pgs_truth", "a
 
 # Settings, model and expected trajectory of a simulation.
 .sim_model <- function(x) {
-  spec <- if (inherits(x, "etfd_sim") && !is.null(x$spec)) x$spec else {
-    dir <- if (inherits(x, "etfd_sim")) x$directory else x
+  spec <- if (inherits(x, "nanunanu_sim") && !is.null(x$spec)) x$spec else {
+    dir <- if (inherits(x, "nanunanu_sim")) x$directory else x
     f <- file.path(dir, "resolved_spec.yml")
     if (!file.exists(f)) f <- file.path(.rep_dir(x, 1), "resolved_spec.yml")
     read_spec(f)
@@ -67,7 +67,7 @@ plot.etfd_sim <- function(x, type = c("trajectory", "relatives", "pgs_truth", "a
 
 # generation_summary.csv of all replicates, stacked.
 .sim_gensum <- function(x) {
-  dirs <- if (inherits(x, "etfd_sim")) vapply(x$replicates, `[[`, "", "directory") else vapply(load_sim(x)$replicates, `[[`, "", "directory")
+  dirs <- if (inherits(x, "nanunanu_sim")) vapply(x$replicates, `[[`, "", "directory") else vapply(load_sim(x)$replicates, `[[`, "", "directory")
   do.call(rbind, lapply(seq_along(dirs), function(i) {
     f <- .data_file(dirs[i], "generation_summary"); if (is.na(f)) return(NULL)
     g <- as.data.frame(.read_table(f)); g$rep <- i; g

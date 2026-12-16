@@ -2,54 +2,54 @@
 # Generator token: 10BE3573-1514-4C36-9D1C-5A225CD40393
 
 pack_haps_cpp <- function(H) {
-    .Call(`_ETFD_PGS_pack_haps_cpp`, H)
+    .Call(`_nanunanu_pack_haps_cpp`, H)
 }
 
 unpack_haps_cpp <- function(H, M) {
-    .Call(`_ETFD_PGS_unpack_haps_cpp`, H, M)
+    .Call(`_nanunanu_unpack_haps_cpp`, H, M)
 }
 
 draw_haps_cpp <- function(n, freq, pop) {
-    .Call(`_ETFD_PGS_draw_haps_cpp`, n, freq, pop)
+    .Call(`_nanunanu_draw_haps_cpp`, n, freq, pop)
 }
 
 score_haps_cpp <- function(H, W) {
-    .Call(`_ETFD_PGS_score_haps_cpp`, H, W)
+    .Call(`_nanunanu_score_haps_cpp`, H, W)
 }
 
 dom_score_cpp <- function(H1, H2, W, p) {
-    .Call(`_ETFD_PGS_dom_score_cpp`, H1, H2, W, p)
+    .Call(`_nanunanu_dom_score_cpp`, H1, H2, W, p)
 }
 
 aa_score_cpp <- function(H1, H2, pairs, W, p) {
-    .Call(`_ETFD_PGS_aa_score_cpp`, H1, H2, pairs, W, p)
+    .Call(`_nanunanu_aa_score_cpp`, H1, H2, pairs, W, p)
 }
 
 meiosis_free_cpp <- function(H1, H2, parent) {
-    .Call(`_ETFD_PGS_meiosis_free_cpp`, H1, H2, parent)
+    .Call(`_nanunanu_meiosis_free_cpp`, H1, H2, parent)
 }
 
 dosage_cpp <- function(H1, H2, rows, cols) {
-    .Call(`_ETFD_PGS_dosage_cpp`, H1, H2, rows, cols)
+    .Call(`_nanunanu_dosage_cpp`, H1, H2, rows, cols)
 }
 
 am_swap_cpp <- function(Zm, Zf, Rt, perm0, relM, relF, avoid_inbreeding, tol, maxit_mult) {
-    .Call(`_ETFD_PGS_am_swap_cpp`, Zm, Zf, Rt, perm0, relM, relF, avoid_inbreeding, tol, maxit_mult)
+    .Call(`_nanunanu_am_swap_cpp`, Zm, Zf, Rt, perm0, relM, relF, avoid_inbreeding, tol, maxit_mult)
 }
 
 gametes_cpp <- function(ids, male, seed, len, nu, p) {
-    .Call(`_ETFD_PGS_gametes_cpp`, ids, male, seed, len, nu, p)
+    .Call(`_nanunanu_gametes_cpp`, ids, male, seed, len, nu, p)
 }
 
 meiosis_apply_cpp <- function(H1, H2, parent, gam, cv_chrom, cv_cM, nthreads = 1L) {
-    .Call(`_ETFD_PGS_meiosis_apply_cpp`, H1, H2, parent, gam, cv_chrom, cv_cM, nthreads)
+    .Call(`_nanunanu_meiosis_apply_cpp`, H1, H2, parent, gam, cv_chrom, cv_cM, nthreads)
 }
 
 ibd_pairs_cpp <- function(family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads, loci_chrom, loci_mb, aa_pairs) {
-    .Call(`_ETFD_PGS_ibd_pairs_cpp`, family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads, loci_chrom, loci_mb, aa_pairs)
+    .Call(`_nanunanu_ibd_pairs_cpp`, family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads, loci_chrom, loci_mb, aa_pairs)
 }
 
 relative_pairs_cpp <- function(family, father, mother, clone_of) {
-    .Call(`_ETFD_PGS_relative_pairs_cpp`, family, father, mother, clone_of)
+    .Call(`_nanunanu_relative_pairs_cpp`, family, father, mother, clone_of)
 }
 

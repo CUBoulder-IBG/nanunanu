@@ -19,7 +19,7 @@ A named list of k x k matrices (k = number of traits): \code{VY},
   \code{thetaLNT}, \code{hapvar_pgs}, \code{gc}, \code{gt},
   \code{hapvar_lat}, \code{hc}, \code{ht}, \code{ic}, \code{mate_cov},
   \code{mate_cor} and \code{mu}. Each is explained in words in
-  \code{\link{ETFD.PGS-package}} (section "SEM-PGS parameters").
+  \code{\link{nanunanu-package}} (section "SEM-PGS parameters").
 }
 \description{
 Turns a covariance matrix of father-mother-child measures into the
@@ -32,7 +32,7 @@ child's family environment covaries with the PGS (gene-environment
 covariance); \code{thetaNT}, how strongly the child's trait covaries with
 the parents' non-transmitted PGS (the signature of genetic nurture, Kong et
 al., 2018, and of assortative mating); and \code{gt}, the covariance between
-the father's and mother's haplotypic PGS created by assortative mating. ETFD.PGS uses it to report expected and realized parameters; you
+the father's and mother's haplotypic PGS created by assortative mating. nanunanu uses it to report expected and realized parameters; you
 can use it on covariance matrices of your own (for example from a
 simulation you have modified).
 }
@@ -54,7 +54,7 @@ the father's and the mother's trait-haplotype covariance). Matrix
 orientation follows Lyu et al. (2026): rows are the downstream variable
 (offspring trait, family environment, latent score, or the male spouse) and
 columns the upstream one (PGS, or the female spouse). See
-\code{\link{ETFD.PGS-package}} for what each parameter means.
+\code{\link{nanunanu-package}} for what each parameter means.
 }
 \references{
 Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. \emph{Behavior Genetics}, 51, 264-278. \doi{10.1007/s10519-020-10032-w}
@@ -66,5 +66,5 @@ Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture:
 Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 }
 \seealso{
-\code{\link{ETFD.PGS-package}}.
+\code{\link{nanunanu-package}}.
 }

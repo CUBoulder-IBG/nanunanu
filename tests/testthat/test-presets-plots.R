@@ -3,7 +3,7 @@ test_that("every preset reads without problems and use_preset copies it", {
   expect_gte(nrow(pr), 22)
   expect_true(all(c("trio_quad", "trio_quad_avuncular", "etfd_age", "sex_limitation", "age_moderation") %in% pr$name))
   for (n in pr$name) {
-    sp <- read_spec(system.file("presets", paste0(n, ".yml"), package = "ETFD.PGS"))
+    sp <- read_spec(system.file("presets", paste0(n, ".yml"), package = "nanunanu"))
     expect_length(attr(sp, "warnings"), 0)
     expect_true(nzchar(sp$title) && nzchar(sp$description))
   }
@@ -12,7 +12,7 @@ test_that("every preset reads without problems and use_preset copies it", {
   expect_true(file.exists(f))
   expect_error(use_preset("trio_quadd", f), "Did you mean 'trio_quad'")
   # what some presets promise, from the expected trajectory
-  tr <- function(n) expected_trajectory(system.file("presets", paste0(n, ".yml"), package = "ETFD.PGS"))
+  tr <- function(n) expected_trajectory(system.file("presets", paste0(n, ".yml"), package = "nanunanu"))
   x <- tr("cross_trait_am"); st <- x$st; S <- x$sigs[[length(x$sigs)]]
   A <- function(S) { L <- st$L_m; Sc <- L %*% S %*% t(L); i <- c(st$cidx("Apgs"), st$cidx("Alat")); Sc[i, i] }
   expect_equal(stats::cov2cor(A(x$sigs[[1]])[c(1, 3), c(1, 3)] + A(x$sigs[[1]])[c(2, 4), c(2, 4)])[1, 2], 0, tolerance = 1e-8)

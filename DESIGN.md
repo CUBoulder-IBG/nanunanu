@@ -1,13 +1,13 @@
-# ETFD.PGS design document
+# nanunanu design document
 
-This file records the design agreed for ETFD.PGS (December 2026). It travels with
+This file records the design agreed for nanunanu (December 2026). It travels with
 the code so later changes can be checked against the original intent.
 
 ## Notation and references
 
 Parameter names follow the multivariate SEM-PGS notation of Lyu et al. (2026),
 which extends Balbona et al. (2021). Plain-language definitions of every term
-and symbol are in README.md ("Key terms"), in `?ETFD.PGS` in R, and in the
+and symbol are in README.md ("Key terms"), in `?nanunanu` in R, and in the
 `description` column of every parameter file the package writes. Full
 references are at the end of this file.
 
@@ -33,7 +33,7 @@ generations.
 5. Helpers: `to_wide()`, `merge_designs()`, `plot_sim()`, later `add_missingness()`.
 
 `simulate()` is an S3 method for `stats::simulate` (classes `character` and
-`etfd_spec`), so `stats::simulate()` is not masked.
+`nanunanu_spec`), so `stats::simulate()` is not masked.
 
 ## Specification file
 
@@ -193,7 +193,7 @@ generations.
 * Scale: bit-packed haplotypes in memory and on disk; great-grandparents
   kept only for extended; earlier generations subset to needed people once
   families are chosen; quadratic R loops removed; IBD, meiosis on the map and
-  relatives' pairs in C++ with std::thread (`options(ETFD.PGS.threads)`).
+  relatives' pairs in C++ with std::thread (`options(nanunanu.threads)`).
   Measured (2-core cloud machine, 500+500 CVs, ETFD core): 10k families 54 s
   and 1.0 GB; 50k 250 s and 4.1 GB; 100k estimated ~8 min and ~8 GB;
   ETFD extended 10k 286 s and 3.7 GB (was 1k: 97 s, 2.0 GB); nuclear 50k
@@ -320,6 +320,30 @@ generations.
   check_sim() (z-scores pooled over replicates; needs >= 3 replicates).
 * Plots: plot(sim, type = trajectory | relatives | pgs_truth | age | mating),
   base graphics; preview(spec, plot = TRUE).
+
+## Version 0.5.0 (Dec 2026): rename and user guide
+
+* Renamed from ETFD.PGS to nanunanu ("NAture and NUrture in one generation give
+  rise to NAture and NUrture in the next"). Classes, options and the default
+  output directory follow (`nanunanu_sim`, `options(nanunanu.threads)`,
+  `nanunanu_output`); design names (`etfd`), preset names and file formats are
+  unchanged. `simulate` is re-exported so `nanunanu::simulate()` works.
+* User guide: five R Markdown vignettes (getting started; settings reference,
+  generated from the schema with a description of every setting in
+  vignettes/parts/settings-help.R, checked for completeness when the vignette
+  builds; presets, generated from inst/presets; how it works and validation;
+  limitations, pitfalls and FAQ). Their bodies are in vignettes/parts/ and are
+  also assembled into one PDF (vignettes/handout/, output doc/nanunanu-guide.pdf).
+* Fixes found while writing it: to_wide() lost the parents and birth parents
+  of core designs read from CSV (an all-empty `side` column is read as NA);
+  the documentation of the `social` and `environmental` keywords now matches
+  the code (social = F + S; environmental = F, S, TW, MZ, E, P; social as a
+  parenting phenotype is an error only when S is 0); check_sim() prints the
+  largest deviations separately for relatives and SEM-PGS parameters.
+* Finite numbers of CVs: with 300 + 300 CVs and AM (sempgs_univariate preset),
+  the variance of a haplotypic PGS (k + gc) is about 1% below its expected
+  value (20 replicates, z = -3.1); with 1000 + 1000 no difference is
+  detectable. Documented as an approximation.
 
 ## GWAS and PGS
 

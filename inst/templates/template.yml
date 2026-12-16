@@ -1,5 +1,5 @@
 # =============================================================================
-# ETFD.PGS settings file
+# nanunanu settings file
 # =============================================================================
 # This file describes one simulation. Settings are shown at their default
 # values, except traits, the variances, mating: r and vt: f, which show example
@@ -12,7 +12,7 @@
 #   sim <- simulate("this_file.yml")  runs it
 #   pgs <- make_pgs(sim)              adds polygenic scores
 #
-# Help in R: ?ETFD.PGS (glossary of every term, with references), ?simulate,
+# Help in R: ?nanunanu (glossary of every term, with references), ?simulate,
 # ?preview and ?make_pgs. The simulated model is the SEM-PGS model of Balbona
 # et al. (2021, Behavior Genetics) in its multivariate form (Lyu et al., 2026,
 # eLife), whose notation the output files use.
@@ -106,11 +106,11 @@ mating:                         # assortative mating (AM): spouses resembling ea
   phenotype: phenotypic         # what people sort on when choosing a spouse:
                                 #   phenotypic  = the trait itself (all its components)
                                 #   genetic     = additive genetic value only (A)
-                                #   social      = family environment only (F): social
-                                #                 homogamy, sorting on the environment
-                                #                 people were raised in
-                                #   environmental = all environmental components (F + E,
-                                #                 plus P with stratification)
+                                #   social      = the environment people were raised in
+                                #                 (family environment F and sibling
+                                #                 environment S): social homogamy
+                                #   environmental = all environmental components (F, S,
+                                #                 TW, MZ, E, plus P with stratification)
                                 #   custom      = your own weighted sums ('weights' below)
   r: [[0.2, 0.0],               # target correlations between spouses' mating phenotypes,
       [0.0, 0.2]]               #   rows = husband's trait, columns = wife's trait. The
@@ -123,10 +123,11 @@ mating:                         # assortative mating (AM): spouses resembling ea
 vt:                             # vertical transmission (VT): parents' traits shaping
                                 #   their child's family environment F
   parenting: phenotypic         # which parental characteristic does this: phenotypic,
-                                #   genetic, environmental or custom, as for mating.
-                                #   'social' (F only) is not allowed here: F would then
-                                #   get no new input each generation, so its variance
-                                #   could never settle.
+                                #   genetic, social, environmental or custom, as for
+                                #   mating. A parenting phenotype made only of F (social
+                                #   when S is 0) is an error: F would then get no new
+                                #   input each generation, so its variance could never
+                                #   settle.
   f: [[0.15, 0.00],             # path from each parent's parenting phenotype (columns) to
       [0.00, 0.15]]             #   the child's F for each trait (rows); the same for
                                 #   mothers and fathers. Off-diagonal values are cross-
@@ -255,7 +256,7 @@ ages:                           # ages at measurement (no deaths are modelled)
                                 #   out negative were not yet born and are left out.
 
 output:
-  directory: etfd_pgs_output
+  directory: nanunanu_output
   format: csv                   # csv | csv.gz (compressed) | rds
   save_haplotypes: true         # needed by make_pgs()
   pihat: true                   # extended designs: write pihat.csv, the proportion of

@@ -1,5 +1,5 @@
 # =============================================================================
-# ETFD.PGS preset: sempgs_univariate
+# nanunanu preset: sempgs_univariate
 # =============================================================================
 # Univariate SEM-PGS: assortative mating and vertical transmission
 #
@@ -16,8 +16,8 @@ description: >
   assortative mating (spouse correlation 0.3) and vertical transmission from
   both parents' traits (f = 0.15). Over the generations the trait variance
   grows, the haplotypic PGS of spouses become correlated (gt > 0), the PGS
-  covaries with the family environment (w > 0), and the parents' non-
-  transmitted PGS predicts the child's trait (thetaNT > 0) through both
+  covaries with the family environment (w > 0), and the parents'
+  non-transmitted PGS predicts the child's trait (thetaNT > 0) through both
   genetic nurture and assortative mating. pgs_truth.csv gives the true values
   of every SEM-PGS parameter for fitting the model to data.csv (trios with
   transmitted and non-transmitted haplotypic PGS).

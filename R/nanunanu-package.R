@@ -1,8 +1,7 @@
-#' ETFD.PGS: simulate families, genotypes and polygenic scores under
-#' assortative mating and family influences
+#' nanunanu: nature and nurture, generation after generation
 #'
 #' @description
-#' ETFD.PGS simulates a human population forward in time, generation by
+#' nanunanu simulates a human population forward in time, generation by
 #' generation, and then samples families from the last generation. You choose
 #' how genes, the family environment and the unique environment contribute to
 #' up to three traits, how spouses resemble each other (assortative mating),
@@ -13,11 +12,16 @@
 #' the parameters that generated them. Because the truth is known, you can see
 #' whether a statistical method recovers it.
 #'
-#' ETFD.PGS combines two earlier tools of the Keller lab: GeneEvolve, a
+#' The name: NAture and NUrture in one generation give rise to NAture and
+#' NUrture in the next (and Mork's greeting in \emph{Mork & Mindy}). It is
+#' written in lower case: \code{library(nanunanu)}.
+#'
+#' nanunanu combines two earlier tools of the Keller lab: GeneEvolve, a
 #' forward-time simulator of genomes in extended families (Tahmasbi & Keller,
 #' 2017), and the simulations used to evaluate the SEM-PGS model (Balbona et
-#' al., 2021; Lyu et al., 2026). "ETFD" stands for extended twin-family design
-#' (Keller et al., 2009); "PGS" for polygenic score.
+#' al., 2021; Lyu et al., 2026). "ETFD" (a design in the settings) stands for
+#' extended twin-family design (Keller et al., 2009); "PGS" for polygenic
+#' score.
 #'
 #' Typical uses:
 #' \itemize{
@@ -30,7 +34,7 @@
 #'
 #' @section A typical session:
 #' \preformatted{
-#' library(ETFD.PGS)
+#' library(nanunanu)
 #' write_template("my_sim.yml")     # 1. a fully commented settings file to edit
 #' preview("my_sim.yml")            # 2. instant check: errors, what the settings imply
 #' sim <- simulate("my_sim.yml")    # 3. run the simulation (writes files to disk)
@@ -80,7 +84,7 @@
 #'     study (GWAS: a regression of each trait on each variant, one variant at a
 #'     time), whose estimates \code{\link{make_pgs}} can use as PGS weights.
 #' }
-#' Alongside the simulation, ETFD.PGS computes the EXPECTED value of every
+#' Alongside the simulation, nanunanu computes the EXPECTED value of every
 #' variance and covariance exactly, with matrix algebra that follows the same
 #' model generation by generation (see \code{\link{expected_trajectory}}). You
 #' can therefore compare what happened in one simulated population with what
@@ -297,18 +301,20 @@
 #'     also inflates genetic correlations between traits (Border et al., 2022).}
 #'   \item{Mating phenotype}{What people actually sort on when choosing a
 #'     spouse. By default it is the trait itself (\code{phenotypic}); it can
-#'     also be the additive genetic value only (\code{genetic}), the family
-#'     environment only (\code{social}: social homogamy, sorting on the
-#'     environment people were raised in; Keller et al., 2009), all the
-#'     environmental components (\code{environmental}: F + E, plus P with
-#'     stratification), or a custom weighted combination of components.}
+#'     also be the additive genetic value only (\code{genetic}), the
+#'     environment people were raised in (\code{social}: the family
+#'     environment F and the sibling environment S; social homogamy; Keller et
+#'     al., 2009), all the environmental components (\code{environmental}: F,
+#'     S, TW, MZ and E, plus P with stratification), or a custom weighted
+#'     combination of components.}
 #'   \item{Parenting phenotype}{The parental characteristic that shapes the
-#'     child's family environment: the same choices as the mating phenotype,
-#'     except \code{social}. A child's F built only from the parents' F would
-#'     get no new input each generation, so its variance could never settle (it
-#'     would die out or grow without limit); the package reports this as an
-#'     error. \code{environmental} models transmission of the environmentally
-#'     caused part of the parents' traits.}
+#'     child's family environment: the same choices as the mating phenotype.
+#'     A parenting phenotype made only of the family environment F (for
+#'     example \code{social} when S is 0) is an error: a child's F would then be
+#'     built only from the parents' F, with no new input each generation, so its
+#'     variance could never settle (it would die out or grow without limit).
+#'     \code{environmental} models transmission of the environmentally caused
+#'     part of the parents' traits.}
 #'   \item{Copath (mu)}{A way to describe assortative mating in path models:
 #'     the spouses' traits are linked by a matrix mu chosen so that the
 #'     covariance between husbands' and wives' traits equals
@@ -504,7 +510,7 @@
 #'     them (about 0.1\% with 500 + 500), more so as the number falls.
 #'   \item \strong{Threads.} Crossovers, meiosis on the genetic map and IBD
 #'     are computed in parallel threads, by default one per core; set
-#'     \code{options(ETFD.PGS.threads = n)} to change this (for example when
+#'     \code{options(nanunanu.threads = n)} to change this (for example when
 #'     several R sessions share a machine).
 #'   \item \strong{Output.} \code{output: format: csv.gz} writes compressed
 #'     tables (reading them with \code{data.table::fread()} needs the R.utils
@@ -562,7 +568,7 @@
 #' Visscher, P. M., Medland, S. E., Ferreira, M. A. R., et al. (2006). Assumption-free estimation of heritability from genome-wide identity-by-descent sharing between full siblings. \emph{PLoS Genetics}, 2, e41. \doi{10.1371/journal.pgen.0020041}
 #'
 #' @keywords internal
-#' @useDynLib ETFD.PGS, .registration = TRUE
+#' @useDynLib nanunanu, .registration = TRUE
 #' @importFrom Rcpp sourceCpp
 #' @importFrom stats simulate
 "_PACKAGE"

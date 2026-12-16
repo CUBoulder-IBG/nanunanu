@@ -58,7 +58,7 @@ can be rebuilt.}
 (default \code{TRUE}).}
 }
 \value{
-An object of class \code{etfd_pgs}, a list with
+An object of class \code{nanunanu_pgs}, a list with
 \describe{
   \item{\code{scores}}{A data.table with one row per sampled person:
     \code{ID}, then \code{dPGS_<label>_<trait>}, \code{PGS_Tp_...},
@@ -190,7 +190,7 @@ particular PGS. \code{make_pgs()} uses the same definitions for every PGS:
     the father's and mother's haplotypic PGS created by assortative mating).
     Every quantity is listed and explained in words in the
     \code{description} column of the output, and in
-    \code{\link{ETFD.PGS-package}}.
+    \code{\link{nanunanu-package}}.
 }
 Nothing about the simulated population changes when you build a different
 PGS: the genetic effects, the variance components, assortative mating and
@@ -311,6 +311,6 @@ Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture:
 Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 }
 \seealso{
-\code{\link{ETFD.PGS-package}} for a glossary and the meaning of
+\code{\link{nanunanu-package}} for a glossary and the meaning of
   every parameter name; \code{\link{simulate}}.
 }

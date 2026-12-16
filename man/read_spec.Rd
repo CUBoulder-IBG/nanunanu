@@ -17,7 +17,7 @@ file, nested like the file, for example
 with several values of a parameter.}
 }
 \value{
-An object of class \code{etfd_spec}: a nested list of every
+An object of class \code{nanunanu_spec}: a nested list of every
   setting, with the model derived from it attached as an attribute.
   Printing it shows the settings.
 }

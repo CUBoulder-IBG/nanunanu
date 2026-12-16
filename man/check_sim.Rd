@@ -17,10 +17,10 @@ output directories; all their replicates are pooled.}
 correlations (\code{"cor"}).}
 }
 \value{
-A data frame (class \code{etfd_check}) with one row per value:
+A data frame (class \code{nanunanu_check}) with one row per value:
   \code{source}, the identifying columns, \code{expected},
   \code{realized} (mean over replicates), \code{se}, \code{z} (only with
-  3 or more replicates) and \code{n_reps}. Printing it gives a summary and the largest deviations.
+  3 or more replicates) and \code{n_reps}. Printing it gives a summary and the largest deviations of each kind of value (\code{print(x, n = 10)} shows more).
 }
 \description{
 Every run writes expected values (exact algebra) beside the values realized

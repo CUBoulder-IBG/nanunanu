@@ -32,8 +32,8 @@
   P = "population-level environment (stratification)")
 
 # What each keyword for a mating or parenting phenotype is made of. 'social'
-# (family environment only) is allowed for mating only: as a parenting
-# phenotype it would pass F on with no new input, so VF could never settle.
+# (F and S) is an error as a parenting phenotype when S is 0: it would then
+# pass F on with no new input, so VF could never settle (checked below).
 .keyword_types <- list(
   phenotypic = c("Apgs", "Alat", "D", "AA", "F", "S", "TW", "MZ", "E", "P"),
   genetic = c("Apgs", "Alat"),
@@ -253,7 +253,7 @@
     VF0 = VF, VP = VP, dvec = dvec, wpop = wpop, Sig0 = list(m = Sig0m, f = Sig0f),
     W = Wm, V = Vp, m = m, p = p, R = R, rscale = rscale, hold = spec$mating$hold %||% "correlation",
     fp = fp, fm = fm, fpd = fpd, fmd = fmd, fsex = fsex,
-    plan = plan, G = G), class = "etfd_model")
+    plan = plan, G = G), class = "nanunanu_model")
 }
 
 # Whether any variance (or the vertical-transmission paths) differ by sex.
@@ -401,7 +401,7 @@
 }
 
 # people per family per generation needed for design_relatives: core (see .pop_plan)
-.core_per_family <- function() getOption("ETFD.PGS.core_per_family", 8)
+.core_per_family <- function() getOption("nanunanu.core_per_family", 8)
 
 # Models saved by versions before 0.3 (no sex differences): add the fields
 # that the expectations now use.

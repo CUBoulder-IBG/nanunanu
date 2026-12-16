@@ -1,0 +1,13 @@
+---
+title: "Presets: ready-made settings files"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{Presets: ready-made settings files}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r child = "parts/presets.Rmd"}
+```

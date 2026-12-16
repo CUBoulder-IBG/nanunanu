@@ -3,7 +3,7 @@ test_that("expected relatives' covariances equal the Cascade model's algebra (Ke
   f <- write_spec(c("traits: [z]", sprintf("variance: {A_pgs: [%f], A_latent: [%f], S: [%f], TW: [%f]}", h2 * .4, h2 * .6, S, TW),
                     sprintf("mating: {r: %f}", r), sprintf("vt: {f: %f}", m), "population: {generations: 80}"))
   mod <- attr(read_spec(f), "model")
-  ex <- ETFD.PGS:::.expected_relatives(mod)
+  ex <- nanunanu:::.expected_relatives(mod)
   E <- setNames(ex$expected_cov, ex$relationship)
   a <- sqrt(h2); s2 <- S; t2 <- TW
   e2 <- 1 - h2 - s2 - t2 - mod$VF0[1, 1]
@@ -96,15 +96,15 @@ test_that("design_relatives: core samples the index sibship, parents, spouses an
   f <- ext_spec("etfd", dir, relatives = "core")
   x <- readLines(f); x <- sub("output: \\{", "output: {generations_back: 2, format: csv.gz, ", x); writeLines(x, f)
   sim <- simulate(f, quiet = TRUE)
-  d <- ETFD.PGS:::.read_table(file.path(dir, "data.csv.gz"))
+  d <- nanunanu:::.read_table(file.path(dir, "data.csv.gz"))
   expect_setequal(unique(d$role), c("index", "father", "mother", "index_spouse", "index_child"))
   expect_false(any(duplicated(d$ID)))
   # index spouses are never index people of another family
   expect_false(any(d[role == "index_spouse"]$ID %in% d[role == "index"]$ID))
   # whole-generation files link to the family data through IDs
-  g0 <- ETFD.PGS:::.read_table(file.path(dir, "generation_0.csv.gz"))
-  g1 <- ETFD.PGS:::.read_table(file.path(dir, "generation_minus1.csv.gz"))
-  g2 <- ETFD.PGS:::.read_table(file.path(dir, "generation_minus2.csv.gz"))
+  g0 <- nanunanu:::.read_table(file.path(dir, "generation_0.csv.gz"))
+  g1 <- nanunanu:::.read_table(file.path(dir, "generation_minus1.csv.gz"))
+  g2 <- nanunanu:::.read_table(file.path(dir, "generation_minus2.csv.gz"))
   expect_true(all(d[role == "index"]$ID %in% g0$ID))
   expect_true(all(d[role == "father"]$ID %in% g1$ID))
   fa <- g1[match(d[role == "father"]$ID, g1$ID)]
@@ -126,6 +126,9 @@ test_that("design_relatives: core samples the index sibship, parents, spouses an
   expect_identical(names(w_core), names(w_ad))
   expect_true(all(is.na(w_core$grandfather_paternal_Y_a)))
   expect_true(all(w_core$zygosity %in% c("MZ", "DZ")))
+  # parents are placed in core designs too, where 'side' is empty for
+  # everyone and is read from the CSV as an all-NA column
+  expect_true(all(!is.na(w_core$father_ID)) && all(!is.na(w_core$mother_ID)))
 })
 
 test_that("crossover interference narrows the spread of sibling pihat without changing its mean", {
@@ -135,8 +138,8 @@ test_that("crossover interference narrows the spread of sibling pihat without ch
   ped$father_row <- ifelse(rep(c(0, 0, 1, 1), nf) > 0, base + 1, 0)
   ped$mother_row <- ifelse(rep(c(0, 0, 1, 1), nf) > 0, base + 2, 0)
   pr <- cbind(seq(3, 4 * nf, 4), seq(4, 4 * nf, 4))
-  op <- options(ETFD.PGS.crossover_interference = FALSE); h <- ETFD.PGS:::.ibd_pairs(ped, pr, 5); options(op)
-  op <- options(ETFD.PGS.crossover_interference = TRUE); i <- ETFD.PGS:::.ibd_pairs(ped, pr, 5); options(op)
+  op <- options(nanunanu.crossover_interference = FALSE); h <- nanunanu:::.ibd_pairs(ped, pr, 5); options(op)
+  op <- options(nanunanu.crossover_interference = TRUE); i <- nanunanu:::.ibd_pairs(ped, pr, 5); options(op)
   expect_equal(mean(i[, "pihat"]), 0.5, tolerance = 0.01)
   expect_equal(mean(i[, "pihat_D"]), 0.25, tolerance = 0.01)
   expect_lt(sd(i[, "pihat"]), 0.96 * sd(h[, "pihat"]))

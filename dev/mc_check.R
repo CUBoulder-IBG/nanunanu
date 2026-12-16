@@ -1,7 +1,7 @@
 # Monte Carlo check: SEM-PGS quantities realized in the sampled families of
 # each replicate (pgs_truth.csv, specified PGS) vs. the analytic expectations.
 # Usage: Rscript mc_check.R spec.yml nreps
-library(ETFD.PGS)
+library(nanunanu)
 args <- commandArgs(TRUE)
 spec_file <- args[1]; nrep <- as.integer(args[2] %||% 30)
 `%||%` <- function(a, b) if (is.null(a) || is.na(a)) b else a

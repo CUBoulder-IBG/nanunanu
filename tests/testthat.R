@@ -1,4 +1,4 @@
 library(testthat)
-library(ETFD.PGS)
+library(nanunanu)
 
-test_check("ETFD.PGS")
+test_check("nanunanu")

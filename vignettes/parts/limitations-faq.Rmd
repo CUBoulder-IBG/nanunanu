@@ -1,0 +1,210 @@
+This vignette lists what nanunanu does not do, the mistakes that are easiest
+to make, how to make runs reproducible, how to choose sample sizes and numbers
+of replicates, and answers to common questions.
+
+# Limitations
+
+nanunanu simulates one model well rather than every model. What it leaves out:
+
+**Genomes.**
+
+* Only causal variants are simulated: there are no non-causal markers, no
+  genotyping array and no linkage disequilibrium in the base population
+  (variants become correlated only through assortative mating and, in the last
+  generations, through linkage on the genetic map). Methods that need
+  genome-wide markers or LD (LD-score regression, fine-mapping, PGS methods
+  that model LD, relatedness estimated from markers) cannot be applied to the
+  genotypes directly; realized relatedness is given instead in `pihat.csv`.
+* At most 1,000 causal variants per set, with minor-allele frequencies between
+  `maf_min` and `maf_max` and effects that contribute equally in expectation:
+  no rare variants and no frequency-dependent architecture.
+* Autosomes only: no X-linked effects, no parent-of-origin effects (apart from
+  different transmission paths from fathers and mothers).
+* No mutation and no natural selection; drift only through the finite
+  population size.
+
+**Mating and families.**
+
+* Monogamy for life: everyone in a generation is paired once, so there are no
+  half-siblings through remarriage, no step-families and no non-paternity.
+  Couples have a Poisson (or fixed) number of children, so some are childless.
+* Spouses are matched once, at marriage; they do not become more alike
+  afterwards (convergence), which needs a spouse-to-spouse path and is planned.
+* Vertical transmission comes from the two (rearing) parents only: no
+  grandparental, sibling or other horizontal transmission, and every child of a
+  couple receives the same family environment (no child-specific or evoked
+  parenting), apart from different paths to sons and daughters.
+* One twin pair per twin family, one adoptee per adoption family (adopted at
+  birth, never a twin).
+* Families are sampled at random from the last generation, not ascertained on
+  their traits; there are no missing data. Both are easy to add afterwards in
+  R.
+
+**Traits.**
+
+* One to three traits, and up to three mating and three parenting phenotypes.
+* Components act additively, apart from dominance, pairwise additive-by-additive
+  epistasis and the liability threshold of binary traits: no
+  gene-by-environment interaction.
+* Each person is measured once (cross-sectional data); no deaths are
+  modelled, so very old relatives are measured too. The settings are the same
+  in every generation (apart from `mating: r_scale_by_generation`): no
+  secular trends or cohort effects.
+* Measurement error is part of the unique environment E.
+
+**Populations and PGS.**
+
+* At most two populations, with expectations that are approximate under
+  stratification.
+* PGS are built from the causal variants: the specified PGS from their true
+  effects, `make_pgs()` PGS from true effects or held-out GWAS estimates plus
+  Gaussian noise calibrated to a target R-squared. The GWAS has no LD to
+  contend with, so these PGS do not reproduce the specific errors of real PGS
+  methods.
+
+**Expected values.** They are exact for the simulated model except where noted
+in the vignette *How nanunanu works*: dominance and epistasis under
+assortative mating (realized covariances a few per cent above expected),
+stratification, the finite number of causal variants (about 0.1% of the genetic
+variance with 500 + 500, and a slightly smaller AM-induced correlation between
+haplotypes with few variants), and SEM-PGS parameters under age moderation
+(computed at the mean ages of the sampled trios).
+
+# Pitfalls
+
+* **Variances are generation-0 proportions.** `A_pgs: 0.2` is the R-squared of
+  the PGS in the base population, not in the sampled generation. Under AM and
+  VT the trait variance in the target generation is larger than 1 and the
+  heritability different; `preview()` shows both.
+* **`A_pgs` is not a GWAS result.** The specified PGS stands for whatever PGS a
+  study has, with R-squared `A_pgs`; it is the latent part (`A_latent`) that
+  carries what the PGS misses. Use `make_pgs()` for a PGS with estimation error.
+* **Equilibrium.** SEM-PGS and many twin-family models assume the population is
+  at equilibrium. With strong AM or VT and few generations it may not be:
+  `preview()` reports whether the variances have settled, and the
+  `not_at_equilibrium` preset shows what happens when they have not.
+* **YAML yes/no words.** A trait called `y` (or `n`, `no`, `on`, ...) must be
+  quoted: `traits: ["y"]`.
+* **Matrices need one row per trait.** A single number for `mating: r` or
+  `vt: f` is accepted only with one trait; with two traits, write
+  `r: [[0.3, 0], [0, 0.3]]`.
+* **Components that no one in the design shares.** TW and MZ act as unique
+  environment in designs without twins; `preview()` warns about this.
+* **Relatives left out of the wide data.** `to_wide()` has a fixed number of
+  columns per kind of relative and reports how many people did not fit; raise
+  the caps (`caps = list(index = 6)`) if they matter.
+* **Person IDs are unique within a run only.** When stacking runs, use the
+  `ID_source` column added by `merge_designs()`.
+* **Spouse correlations in the data are not exactly `mating: r`.** The targets
+  are reached in the whole population at mating; the sampled couples differ by
+  sampling error, and with qualitative age moderation spouses measured later
+  in life correlate less than at marriage.
+* **One replicate is one population.** Realized values in a single replicate
+  differ from expected values by chance. Use several replicates (and
+  `check_sim()`) before concluding that something is off.
+* **Extended designs are costly.** `design_relatives: extended` needs 3 to 4
+  times the time and memory of `core`; `preview()` estimates both.
+* **An existing output folder stops a run.** Choose a new `output: directory`,
+  or allow overwriting with `simulate(..., overwrite = TRUE)`.
+* **Compressed output.** `output: format: csv.gz` files are read by
+  `data.table::fread()` only when the R.utils package is installed.
+
+# Seeds and reproducibility
+
+`seed: random` (the default) draws a seed and prints it; every run writes
+`resolved_spec.yml` with every setting, every default filled in, and the seed
+actually used. Running that file again (into a new folder) reproduces the run
+exactly, including after the package's defaults have changed. A fixed `seed`
+in the file, or `simulate(..., seed = 123)`, makes the run reproducible from
+the start. With several replicates, each replicate's seed is drawn from the
+run's seed and listed in `resolved_spec.yml` (under `run_info:
+replicate_seeds`); running the file again reproduces every replicate. The same seed with different settings gives a
+different population; to compare settings on the same random draws as far as
+possible, keep the seed fixed and change one setting at a time.
+
+# Sample sizes and replicates
+
+Two kinds of size matter. **Families per replicate** (`n_families`) set the
+sampling error of any estimate in one data set; use the size of the study you
+want to mimic. **Replicates** (`nsim`) set how precisely you can estimate
+the average of an estimator over data sets: its bias is estimated with
+standard error SD / sqrt(replicates), where SD is the estimator's standard
+deviation across replicates.
+
+* To check that the simulation does what you intend, 5 to 20 small replicates
+  and `check_sim()` are usually enough.
+* To estimate bias, choose the number of replicates so that SD / sqrt(R) is
+  small relative to the bias you care about; a few hundred replicates of a
+  realistic size are typical. Compare the mean estimate with the **expected**
+  value (`expected` in `pgs_truth.csv` and `relatives_cov.csv`), which is the
+  same in every replicate.
+* To estimate power, count the replicates in which an effect is detected; the
+  proportion has standard error sqrt(p(1 - p) / R) (about 0.02 with 500
+  replicates at 80% power).
+* The **realized** values describe one replicate's sample. They are useful for
+  separating an estimator's error from the sampling error of the data (an
+  estimate can be compared with the value realized in its own sample), but
+  bias is defined with respect to the expected value.
+
+Replicates are independent populations and run in parallel with
+`replicates: cores` (each needs its own memory). For many small replicates
+it is often faster to reduce the population size and the number of
+generations to what the design needs; `preview()` shows when equilibrium is
+reached.
+
+# Frequently asked questions
+
+**Why is the variance of my trait above 1?** Variances are set in generation 0,
+before AM and VT have acted. Both add variance over the generations; the
+variance in the sampled generation is shown by `preview()` and is in
+`relatives_cov.csv` (rows "variance (generation ...)").
+
+**What is the difference between `A_pgs` and the `r2` of `make_pgs()`?**
+`A_pgs` sets the quality of the study's PGS, which `simulate()` writes to
+`data.csv`; its R-squared is `A_pgs` in generation 0 (and usually somewhat
+higher in the sampled generation under AM). `make_pgs(..., r2 = )` builds an
+additional PGS with estimation error, calibrated to explain `r2` of the trait
+in the sampled generation, and reports its own true SEM-PGS parameters.
+
+**How do I simulate a noisier or a second PGS?** Call `make_pgs()` again with a
+different `label`; each call writes `pgs_<label>.csv` and
+`pgs_<label>_truth.csv`. `add_pgs()` attaches the scores to the data.
+
+**How do I run the same simulation for several values of a setting?** Loop
+over `override`, giving each run its own output directory; see the
+example at the end of *Getting started*.
+
+**How do I get relatives that the design does not sample, or deeper
+pedigrees?** Set `output: generations_back` to write the whole population of
+the last generations, then `build_pedigree()` extends the sampled families with
+ancestors and collateral relatives from those files.
+
+**Why are the children of MZ twins listed as half siblings in `pihat.csv`?**
+Genetically they are: their MZ parents have the same genome, so the children
+share a quarter of their genome on average, like half siblings, although
+socially they are cousins.
+
+**Can I use my own genotypes or effect sizes?** Not in this version: genotypes
+and effects are drawn by the package, and their values are saved
+(`cv_effects.csv`, `haplotypes.rds`).
+
+**Why does `simulate()` also work on fitted models?** `simulate()` is R's
+standard generic from the stats package; nanunanu adds methods for settings
+files and re-exports the generic, so `nanunanu::simulate("my.yml")` works
+and `simulate()` on fitted models of other packages works as before.
+
+**Why do the wide data have so many empty columns?** `to_wide()` gives the same
+columns for every design, so data from different designs can be stacked;
+slots a design does not sample are `NA`. Drop them if you prefer.
+
+**How long will my run take, and will it fit in memory?** `preview()` estimates
+both, and warns when the memory needed exceeds most of the computer's.
+
+**How should I cite nanunanu?** Cite the package (Keller, nanunanu: nature and
+nurture, generation after generation, R package, with its version) and, for
+the SEM-PGS parameters, Balbona et al. (2021) and Lyu et al. (2026).
+
+# References
+
+* Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects using polygenic scores. *Behavior Genetics*, 51, 264–278. https://doi.org/10.1007/s10519-020-10032-w
+* Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. *eLife*, 15, RP109470 (reviewed preprint). https://doi.org/10.7554/eLife.109470.1

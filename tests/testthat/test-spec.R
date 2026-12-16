@@ -1,7 +1,7 @@
 test_that("the template is valid", {
-  f <- system.file("templates", "template.yml", package = "ETFD.PGS")
+  f <- system.file("templates", "template.yml", package = "nanunanu")
   s <- read_spec(f)
-  expect_s3_class(s, "etfd_spec")
+  expect_s3_class(s, "nanunanu_spec")
   expect_equal(s$traits, c("trait1", "trait2"))
   expect_length(attr(s, "warnings"), 0)
 })

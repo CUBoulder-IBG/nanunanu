@@ -21,8 +21,8 @@ test_that("simulate() adds the specified PGS and its true parameters, matching t
   expect_equal(tr[parameter == "delta" & row == col, expected], m$delta, tolerance = 1e-8)
   expect_equal(tr[parameter == "a" & row == col, expected], m$a, tolerance = 1e-8)
   # expected values equal those of the plain (non-augmented) recursion
-  Pe <- sempgs_params(ETFD.PGS:::.expected_obs_cov(expected_trajectory(sim$spec)), m$traits)
-  pe <- ETFD.PGS:::.params_long(Pe, "expected")
+  Pe <- sempgs_params(nanunanu:::.expected_obs_cov(expected_trajectory(sim$spec)), m$traits)
+  pe <- nanunanu:::.params_long(Pe, "expected")
   mm <- merge(as.data.frame(tr), pe, by = c("parameter", "row", "col"))
   expect_gt(nrow(mm), 50)
   expect_lt(max(abs(mm$expected - mm$value)), 1e-8)

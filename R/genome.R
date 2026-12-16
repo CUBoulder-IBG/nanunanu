@@ -11,7 +11,7 @@
 
 .genetic_map <- function() {
   if (!is.null(.map_cache$map)) return(.map_cache$map)
-  f <- system.file("extdata", "genetic_map_decode2019.rds", package = "ETFD.PGS")
+  f <- system.file("extdata", "genetic_map_decode2019.rds", package = "nanunanu")
   d <- readRDS(f)
   ch <- split(d, d$chrom)
   map <- list(mb = lapply(ch, function(x) x$Mb), cm_male = lapply(ch, function(x) x$cM_male),
@@ -21,7 +21,7 @@
   map$len_mb <- vapply(map$mb, max, numeric(1))
   # crossover interference parameters (Campbell et al. 2015, as distributed
   # with Ped-sim): gamma shape nu and escape proportion p, per chromosome
-  it <- utils::read.delim(system.file("extdata", "crossover_interference_campbell2015.tsv", package = "ETFD.PGS"),
+  it <- utils::read.delim(system.file("extdata", "crossover_interference_campbell2015.tsv", package = "nanunanu"),
                           comment.char = "#", header = FALSE, col.names = c("chr", "male_nu", "male_p", "female_nu", "female_p"))
   it <- it[match(seq_along(map$mb), it$chr), ]
   map$nu_male <- it$male_nu; map$p_male <- it$male_p; map$nu_female <- it$female_nu; map$p_female <- it$female_p
@@ -100,18 +100,18 @@
 }
 
 # Number of threads for compiled steps that run in parallel (IBD, meiosis):
-# options(ETFD.PGS.threads = n), else all (logical) cores.
+# options(nanunanu.threads = n), else all (logical) cores.
 .threads <- function() {
-  n <- getOption("ETFD.PGS.threads")
+  n <- getOption("nanunanu.threads")
   if (is.null(n)) n <- parallel::detectCores()
   if (is.na(n) || n < 1) n <- 1L
   as.integer(n)
 }
 
 # Interference parameters in use: those of the map, or none (Haldane) with
-# options(ETFD.PGS.crossover_interference = FALSE).
+# options(nanunanu.crossover_interference = FALSE).
 .xo_interference <- function(map) {
-  if (isFALSE(getOption("ETFD.PGS.crossover_interference", TRUE)))
+  if (isFALSE(getOption("nanunanu.crossover_interference", TRUE)))
     return(list(nu_male = numeric(0), p_male = numeric(0), nu_female = numeric(0), p_female = numeric(0)))
   map[c("nu_male", "p_male", "nu_female", "p_female")]
 }

@@ -1,0 +1,348 @@
+```{r st-setup, include = FALSE}
+library(nanunanu)
+# knitr runs the code of a child document in its own folder (parts/)
+source("settings-help.R", local = TRUE)
+
+# every setting in the schema, with its type, default and range
+st_paths <- nanunanu:::.schema_paths()
+st_key <- function(p) {
+  if (!is.null(settings_help[[p]])) return(p)
+  parts <- strsplit(p, "$", fixed = TRUE)[[1]]
+  for (i in rev(seq_len(length(parts) - 1))) {
+    k <- paste0(paste(parts[seq_len(i)], collapse = "$"), "$*")
+    if (!is.null(settings_help[[k]])) return(k)
+  }
+  NA_character_
+}
+st_keys <- vapply(st_paths, st_key, "")
+if (anyNA(st_keys))
+  stop("Settings without a description in settings-help.R: ",
+       paste(st_paths[is.na(st_keys)], collapse = ", "))
+unused <- setdiff(names(settings_help), st_keys)
+if (length(unused)) stop("Descriptions of settings that do not exist: ", paste(unused, collapse = ", "))
+
+st_fmt_default <- function(leaf) {
+  d <- leaf$default
+  if (is.null(d)) return("none")
+  if (is.logical(d)) return(tolower(as.character(d)))
+  if (is.character(d)) return(if (nzchar(d)) d else "empty")
+  v <- format(d, scientific = FALSE, big.mark = ",")
+  if (leaf$type == "pertrait") paste(v, "for each trait") else v
+}
+st_fmt_allowed <- function(leaf) {
+  if (!is.null(leaf$choices)) return(paste(leaf$choices, collapse = " | "))
+  if (leaf$type == "bool") return("true | false")
+  num <- function(x) format(x, scientific = FALSE, big.mark = ",")
+  rng <- if (!is.null(leaf$min) && !is.null(leaf$max)) paste(num(leaf$min), "to", num(leaf$max))
+         else if (!is.null(leaf$min)) paste(num(leaf$min), "or more") else ""
+  kind <- switch(leaf$type, int = "whole number", num = "number", pertrait = "one value per trait",
+                 string = "text", numvec = "list of numbers", matrix = "matrix", "")
+  paste(c(kind, if (nzchar(rng)) rng), collapse = ", ")
+}
+# one table for every setting whose path starts with 'section'
+st_table <- function(section) {
+  sel <- if (section == "") !grepl("$", st_paths, fixed = TRUE) else startsWith(st_paths, paste0(section, "$"))
+  ps <- st_paths[sel]; ks <- st_keys[sel]
+  rows <- list()
+  for (k in unique(ks)) {
+    pk <- ps[ks == k]
+    h <- settings_help[[k]]
+    leaf <- nanunanu:::.schema_get(pk[1])
+    short <- function(p) gsub("$", ": ", if (section == "") p else substring(p, nchar(section) + 2), fixed = TRUE)
+    name <- if (endsWith(k, "$*")) {
+      base <- short(sub("\\$\\*$", "", k))
+      leaves <- sub(".*\\$", "", pk)
+      if (nzchar(base)) paste0("`", base, ":` ", paste0("`", leaves, "`", collapse = ", "))
+      else paste0("`", leaves, "`", collapse = ", ")
+    } else paste0("`", short(k), "`")
+    rows[[length(rows) + 1]] <- c(name, h$default %||% st_fmt_default(leaf), h$allowed %||% st_fmt_allowed(leaf), h$text)
+  }
+  esc <- function(x) gsub("|", "\\|", x, fixed = TRUE)
+  out <- c("| Setting | Default | Allowed values | Meaning |",
+           "|:----------------------|:----------------|:----------------|:----------------------------------------------|",
+           vapply(rows, function(r) paste0("| ", paste(esc(r), collapse = " | "), " |"), ""))
+  knitr::asis_output(paste(c("", out, ""), collapse = "\n"))
+}
+`%||%` <- function(a, b) if (is.null(a)) b else a
+```
+
+This vignette describes every setting of a nanunanu settings file: its
+default, the values it accepts and what it does. The tables are generated from
+the package's own list of settings, so they are complete for the installed
+version. `write_template("file.yml")` writes the same settings as a commented
+file; `preview()` lists the settings of a file that differ from their defaults.
+
+# Conventions
+
+* **Generation 0** is the base population: the starting point, before
+  assortative mating or vertical transmission have had any effect. Every trait
+  has variance 1 there, and every variance in the file is a proportion of that
+  variance. Later generations usually have larger variances, because AM and VT
+  add variance; `preview()` shows how much.
+* **Per-trait settings** take one value per trait, in the order of `traits`:
+  `A_pgs: [0.2, 0.1]`. With one trait a single number is enough.
+* **The unique environment E is never entered.** It is 1 minus everything
+  else (in each sex, at the reference age). Components adding up to more than 1
+  are an error; E below 0.01 is a warning.
+* **The family environment F is never entered either**: it follows from the
+  vertical-transmission paths `vt: f`. `preview()` reports the variance it
+  implies.
+* **Cross-trait relationships** are correlations, entered separately from the
+  variances: one number for two traits; three numbers for three traits, in the
+  order (1,2), (1,3), (2,3); or a full matrix.
+* **Matrices** are lists of rows, `[[0.3, 0.05], [0.05, 0.2]]`. Mating matrices
+  have the husband's mating phenotypes as rows and the wife's as columns.
+  Vertical-transmission matrices have the child's family environment for each
+  trait as rows and the parent's parenting phenotypes as columns. A single
+  number is accepted for a matrix only with one trait (or one phenotype).
+* **Every setting can be changed from R** without editing the file, with
+  `override` in `preview()` and `simulate()`: a list nested like the file, for
+  example `override = list(mating = list(r = 0.3), n_families = 2000)`.
+* **Problems are reported together.** Unknown keys (with a "did you mean"),
+  values out of range and settings that conflict are all listed, with line
+  numbers, before anything runs.
+
+# Main settings
+
+```{r st-top, echo = FALSE}
+st_table("")
+```
+
+`design_relatives` as a list adds groups of relatives to the index sibship and
+its parents: `grandparents`; `aunts_uncles` (the parents' siblings with their
+spouses); `cousins` (the aunts' and uncles' children); `index_spouses`;
+`index_children`; and `spouse_family` (the index spouses' parents and
+siblings). `core` is `[index_spouses, index_children]`. For example,
+`design: efd` with `design_relatives: [aunts_uncles, cousins]` gives avuncular
+and cousin pairs around nuclear families. Relatives linked only through
+people who are not sampled still get their realized pihat: the linking
+ancestors enter the IBD calculation without being sampled.
+
+# `variance`: variance components
+
+Each value is a proportion of the generation-0 variance of the trait, one per
+trait. The specified PGS has R-squared `A_pgs` in generation 0; it stands for
+whatever PGS a study has, and everything it misses, including the effects of
+imperfect weights, belongs in `A_latent`. `make_pgs()` builds PGS with noisy
+or GWAS-based weights from the same simulation.
+
+```{r st-variance, echo = FALSE}
+st_table("variance")
+```
+
+Everyone has S, TW and MZ values in every generation; only the relatives named
+share them. S is drawn once per sibship (so adoptees share it with their
+adoptive siblings), TW once per twin pair and MZ once per MZ pair.
+
+# `correlation`: cross-trait correlations
+
+```{r st-cor, echo = FALSE}
+st_table("correlation")
+```
+
+The genetic correlation applies to both sets of causal variants: each variant
+has effects on all traits, drawn with correlation `A`. The correlations must
+be jointly possible (a positive semidefinite matrix); `preview()` says when
+they are not.
+
+# `mating`: assortative mating
+
+In every generation, people are paired so that the correlations between
+husbands' and wives' *mating phenotypes* reach the targets `r`. The mating
+phenotype is what people sort on, which need not be the trait itself.
+
+```{r st-mating, echo = FALSE}
+st_table("mating")
+```
+
+The keywords build one mating phenotype per trait: `phenotypic` uses the whole
+trait (every component, including dominance and epistasis); `genetic` the
+additive genetic value (the `A_pgs` and `A_latent` parts); `social` the
+environment people were raised in, the family environment F and the sibling
+environment S (social homogamy); `environmental` every environmental
+component (F, S, TW, MZ and E, plus P with stratification). `custom` allows up
+to three mating phenotypes of your own, named in `weights`, each a weighted
+sum of components written `type_trait`:
+
+```yaml
+mating:
+  phenotype: custom
+  weights:
+    status: {Apgs_edu: 1, Alat_edu: 1, F_edu: 1, E_edu: 0.5}
+    looks:  {E_bmi: 1}
+  r: [[0.3, 0.0],
+      [0.0, 0.1]]
+```
+
+Pairing works in two steps: couples are first formed by ranking men and women
+on the first canonical dimension of their mating phenotypes, then a search
+that swaps partners brings every cross-mate correlation to its target. Siblings
+and first cousins are never paired. With `hold: mu`, the copath matrix
+(Cloninger, 1980), which links the spouses' traits so that their covariance is
+$V_{Y,m} \mu V_{Y,f}$, is held at its generation-0 value; the spouse
+correlation then rises as AM and VT raise the variances, as in models that
+assume a constant copath.
+
+# `vt`: vertical transmission
+
+Each child's family environment F is the sum, over both parents, of the paths
+`f` times the parent's *parenting phenotypes*:
+$F_\text{child} = f_p \, PP_\text{father} + f_m \, PP_\text{mother}$.
+
+```{r st-vt, echo = FALSE}
+st_table("vt")
+```
+
+Parenting phenotypes are measured at the parents' mean ages at a birth (this
+matters only with age moderation). In the adoption design, F comes from the
+adoptive parents unless `adoption: birth_parent_F` gives part of it to the
+birth parents.
+
+# `sex`: sex differences
+
+All optional; by default the sexes do not differ.
+
+```{r st-sex, echo = FALSE}
+st_table("sex")
+```
+
+Three kinds of difference can be combined. A **mean difference** shifts the
+trait of each sex. **Scalar** differences give a component a different size in
+each sex: the same genes and environments act, with effects of different
+size. **Qualitative** differences mean partly different genes (through the
+latent causal variants) or environments act in the two sexes: each person
+carries two independent sets of values; a man's component is the first, a
+woman's $r$ times the first plus $\sqrt{1 - r^2}$ times the second, so the
+component correlates $r$ between a man and a woman who share it completely
+(for example opposite-sex DZ twins, relative to same-sex pairs). The
+specified PGS is the same score in both sexes, as a PGS from a GWAS of both
+sexes would be; its size can still differ (`variance_male: A_pgs`).
+
+# `population`: the simulated population
+
+```{r st-pop, echo = FALSE}
+st_table("population")
+```
+
+Everyone who can mate does; the number of children per couple is Poisson
+(the total is fixed by the population size) or fixed. The three generations
+before the target are enlarged automatically when the sampled families and the
+held-out GWAS sample need more people than `size` provides; people related
+only through the enlarged sibships are third cousins, so no expected value
+changes.
+
+# `genetics`: causal variants
+
+```{r st-gen, echo = FALSE}
+st_table("genetics")
+```
+
+All traits share the same causal variants, with effects correlated across
+traits (the genetic correlation). Effects are standardized so that every
+variant contributes equally in expectation. The expected values assume very
+many variants. With 500 + 500 the realized genetic variance falls short of
+them by about 0.1%; under assortative mating the correlation between a
+person's two haplotypes also builds up slightly less than expected with few
+variants (about 1% less haplotypic PGS variance with 300 + 300). Use the
+default 500 + 500 or more for final analyses.
+
+# `stratification`: two populations
+
+Off by default.
+
+```{r st-strat, echo = FALSE}
+st_table("stratification")
+```
+
+Allele frequencies of the two populations are drawn around common ancestral
+frequencies with the differentiation `fst` (Balding & Nichols, 1995), and the
+populations can differ in mean environment (the component P). Ancestry
+differences can then create spurious associations in the held-out GWAS, whose
+summary statistics are given with and without adjustment for ancestry.
+Expected values are approximate with stratification, because the mixture of
+two populations is not Gaussian; `preview()` labels them as such.
+
+# `binary`: binary traits
+
+```{r st-bin, echo = FALSE}
+st_table("binary")
+```
+
+The threshold is set from the expected variance of the liability in the index
+generation and applied to every generation (Falconer, 1965). Assortative
+mating and vertical transmission act on the liability; the held-out GWAS is of
+the 0/1 outcome. `relatives_cov.csv` adds tetrachoric correlations, which
+estimate the liability correlations.
+
+# `adoption`: adoption design
+
+```{r st-adopt, echo = FALSE}
+st_table("adoption")
+```
+
+Each family has one adoptee, adopted at birth and never a twin. With selective
+placement, birth and adoptive couples are matched on their placement indices
+with the requested correlation; this creates covariances between the
+adoptee's birth and adoptive relatives, which the expected values include.
+
+# `ages`: ages at measurement and marriage
+
+```{r st-ages, echo = FALSE}
+st_table("ages")
+```
+
+Ages are assigned from the index generation outwards: a parent's age is the
+child's age plus the parent's age at the birth. No deaths are modelled.
+Relatives at the ends of an extended pedigree whose age comes out negative
+(not yet born) are left out.
+
+# `age`: age moderation
+
+All optional; by default no component changes with age.
+
+```{r st-age, echo = FALSE}
+st_table("age")
+```
+
+Both kinds of change follow the same time course,
+$u(t) = 1 - e^{-t/\tau}$ with $\tau$ = `half_change_age` / ln 2: the share
+of the lifetime change that has happened by age $t$. **Qualitative** change is
+a rotation: each person carries two independent sets of values (for A, two
+independent sets of effects at the same causal variants) and the component at
+age $t$ is $\cos\theta(t)$ times the first plus $\sin\theta(t)$ times the
+second, with $\theta(t) = \kappa\,(u(t) - u(t_\text{ref}))$, so the component
+at ages $t_1$ and $t_2$ correlates $\cos(\theta(t_1) - \theta(t_2))$ and its
+variance does not change. **Quantitative** change multiplies the component's
+variance by a factor linear in $u(t)$, equal to 1 at the reference age and to
+`variance_ratio_young` at the young age. D, AA, TW and MZ do not change with
+age. Traits in the family data are measured at each person's age; mating
+phenotypes at the marriage ages; parenting phenotypes at the parents' mean ages
+at a birth; the population files, the GWAS and the PGS at the reference age.
+
+# `gwas`, `output` and `replicates`
+
+```{r st-gwas, echo = FALSE}
+st_table("gwas")
+```
+
+```{r st-output, echo = FALSE}
+st_table("output")
+```
+
+```{r st-reps, echo = FALSE}
+st_table("replicates")
+```
+
+The output files are described in `?nanunanu` (section "Output files of a
+run"): `data.csv` (one row per person), `pihat.csv`, `relatives_cov.csv`,
+`pgs_truth.csv`, `generation_summary.csv`, `gwas_sumstats.csv`,
+`cv_effects.csv`, `haplotypes.rds`, `resolved_spec.yml` and `log.txt`, plus
+the whole-generation files when requested.
+
+# References
+
+* Balding, D. J., & Nichols, R. A. (1995). A method for quantifying differentiation between populations at multi-allelic loci and its implications for investigating identity and paternity. *Genetica*, 96, 3–12. https://doi.org/10.1007/BF01441146
+* Campbell, C. L., et al. (2015). Escape from crossover interference increases with maternal age. *Nature Communications*, 6, 6260. https://doi.org/10.1038/ncomms7260
+* Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. *Genetical Research*, 36, 133–145. https://doi.org/10.1017/S0016672300019765
+* Falconer, D. S. (1965). The inheritance of liability to certain diseases, estimated from the incidence among relatives. *Annals of Human Genetics*, 29, 51–76. https://doi.org/10.1111/j.1469-1809.1965.tb00500.x
+* Housworth, E. A., & Stahl, F. W. (2003). Crossover interference in humans. *American Journal of Human Genetics*, 73, 188–197. https://doi.org/10.1086/376610

@@ -22,9 +22,9 @@
 #' preview(f)
 #' }
 #' @export
-write_template <- function(file = "etfd_pgs_spec.yml", overwrite = FALSE) {
+write_template <- function(file = "nanunanu_settings.yml", overwrite = FALSE) {
   if (file.exists(file) && !overwrite) stop("'", file, "' already exists; use overwrite = TRUE.", call. = FALSE)
-  src <- system.file("templates", "template.yml", package = "ETFD.PGS")
+  src <- system.file("templates", "template.yml", package = "nanunanu")
   if (!nzchar(src)) stop("Template not found in the installed package.", call. = FALSE)
   file.copy(src, file, overwrite = TRUE)
   message("Template written to ", file, ". Edit it, then run preview(\"", file, "\").")
@@ -34,7 +34,7 @@ write_template <- function(file = "etfd_pgs_spec.yml", overwrite = FALSE) {
 #' Ready-made settings files (presets)
 #'
 #' @description
-#' ETFD.PGS comes with settings files for common questions: classical
+#' nanunanu comes with settings files for common questions: classical
 #' designs, SEM-PGS scenarios, assortative mating of several kinds, extended
 #' twin-family, adoption and trio designs, sex and age effects, non-additive
 #' genetic effects and binary traits. \code{list_presets()} lists them with
@@ -60,7 +60,7 @@ write_template <- function(file = "etfd_pgs_spec.yml", overwrite = FALSE) {
 #' }
 #' @export
 list_presets <- function() {
-  dir <- system.file("presets", package = "ETFD.PGS")
+  dir <- system.file("presets", package = "nanunanu")
   f <- sort(list.files(dir, pattern = "\\.yml$", full.names = TRUE))
   rows <- lapply(f, function(x) {
     y <- yaml::read_yaml(x)
@@ -76,7 +76,7 @@ list_presets <- function() {
 #' @rdname list_presets
 #' @export
 use_preset <- function(name, file = paste0(name, ".yml"), overwrite = FALSE) {
-  src <- system.file("presets", paste0(name, ".yml"), package = "ETFD.PGS")
+  src <- system.file("presets", paste0(name, ".yml"), package = "nanunanu")
   if (!nzchar(src)) {
     av <- list_presets()$name
     d <- utils::adist(name, av)[1, ]

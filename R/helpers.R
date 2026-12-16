@@ -11,11 +11,11 @@
   data.table::as.data.table(.read_table(f))
 }
 
-.is_sim <- function(x) inherits(x, "etfd_sim") || (is.character(x) && length(x) == 1 && dir.exists(x))
+.is_sim <- function(x) inherits(x, "nanunanu_sim") || (is.character(x) && length(x) == 1 && dir.exists(x))
 
 # Number of replicates of a simulation.
 .n_reps <- function(sim) {
-  if (inherits(sim, "etfd_sim")) return(length(sim$replicates))
+  if (inherits(sim, "nanunanu_sim")) return(length(sim$replicates))
   length(load_sim(sim)$replicates)
 }
 
@@ -228,7 +228,7 @@ build_pedigree <- function(sim, generations_back = NULL, overlap = c("merge", "d
 #' @export
 add_pgs <- function(data, pgs, cols = NULL, replicate = 1) {
   if (.is_sim(data)) data <- .read_rep_file(data, "data", replicate)
-  sc <- if (inherits(pgs, "etfd_pgs")) pgs$scores else pgs
+  sc <- if (inherits(pgs, "nanunanu_pgs")) pgs$scores else pgs
   sc <- data.table::as.data.table(sc)
   if (!"ID" %in% names(sc)) stop("The PGS table needs an ID column.", call. = FALSE)
   if (is.null(cols)) cols <- setdiff(names(sc), "ID")
@@ -324,10 +324,10 @@ add_pihat <- function(wide, sim, what = "pihat", slots = NULL, replicate = 1) {
 #'   \code{"pgs_truth"} (\code{pgs_truth.csv}) or both.
 #' @param stat For relatives: compare covariances (\code{"cov"}, default) or
 #'   correlations (\code{"cor"}).
-#' @return A data frame (class \code{etfd_check}) with one row per value:
+#' @return A data frame (class \code{nanunanu_check}) with one row per value:
 #'   \code{source}, the identifying columns, \code{expected},
 #'   \code{realized} (mean over replicates), \code{se}, \code{z} (only with
-#'   3 or more replicates) and \code{n_reps}. Printing it gives a summary and the largest deviations.
+#'   3 or more replicates) and \code{n_reps}. Printing it gives a summary and the largest deviations of each kind of value (\code{print(x, n = 10)} shows more).
 #' @examples
 #' \dontrun{
 #' sim <- simulate("my.yml", nsim = 10)
@@ -340,7 +340,7 @@ check_sim <- function(..., what = c("relatives", "pgs_truth"), stat = c("cov", "
   stat <- match.arg(stat)
   sims <- list(...)
   dirs <- unlist(lapply(sims, function(s) {
-    if (inherits(s, "etfd_sim")) vapply(s$replicates, `[[`, "", "directory")
+    if (inherits(s, "nanunanu_sim")) vapply(s$replicates, `[[`, "", "directory")
     else vapply(load_sim(s)$replicates, `[[`, "", "directory")
   }))
   out <- list()
@@ -379,14 +379,14 @@ check_sim <- function(..., what = c("relatives", "pgs_truth"), stat = c("cov", "
   data.table::setcolorder(res, c(intersect(first, names(res)), setdiff(names(res), first)))
   res <- as.data.frame(res)
   attr(res, "n_reps") <- length(dirs)
-  class(res) <- c("etfd_check", class(res))
+  class(res) <- c("nanunanu_check", class(res))
   res
 }
 
 #' @export
-print.etfd_check <- function(x, n = 10, ...) {
+print.nanunanu_check <- function(x, n = 6, ...) {
   nr <- attr(x, "n_reps")
-  cat("<etfd_check> ", nr, " replicate(s); realized (mean over replicates) vs expected\n", sep = "")
+  cat("<nanunanu_check> ", nr, " replicate(s); realized (mean over replicates) vs expected\n", sep = "")
   df <- as.data.frame(unclass(x))
   if (nr < 3) {
     cat("With fewer than 3 replicates the standard error is too unreliable for z values; use more replicates (simulate(..., nsim = 10)).\n")
@@ -402,11 +402,16 @@ print.etfd_check <- function(x, n = 10, ...) {
   }
   cat(sprintf("  (with %d replicates z has a t distribution with %d df: |z| > 2 in about %.0f%% of values, |z| > 3 in about %.1f%%)\n",
               nr, nr - 1, 200 * stats::pt(-2, nr - 1), 200 * stats::pt(-3, nr - 1)))
-  cat("Largest deviations:\n")
-  keep <- intersect(c("source", "relationship", "sex1", "sex2", "trait1", "trait2", "parameter", "row", "col",
+  # the largest deviations of each kind of value, each with its own columns
+  keep <- intersect(c("relationship", "sex1", "sex2", "trait1", "trait2", "parameter", "row", "col",
                       "expected", "realized", "se", "z"), names(df))
-  top <- df[order(-abs(df$z)), keep]
-  top <- top[, vapply(top, function(v) !all(is.na(v)), logical(1)), drop = FALSE]
-  print(utils::head(top, n), row.names = FALSE, digits = 4)
+  for (s in unique(df$source)) {
+    top <- df[df$source == s & !is.na(df$z), keep, drop = FALSE]
+    if (!nrow(top)) next
+    top <- top[order(-abs(top$z)), , drop = FALSE]
+    top <- top[, vapply(top, function(v) !all(is.na(v)), logical(1)), drop = FALSE]
+    cat("Largest deviations, ", s, ":\n", sep = "")
+    print(utils::head(top, n), row.names = FALSE, digits = 4)
+  }
   invisible(x)
 }
