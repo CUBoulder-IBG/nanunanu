@@ -80,6 +80,10 @@ variance:                       # generation-0 proportions, one value per trait
                                 #   pair, MZ or DZ (only matters in the etfd design)
   # MZ: [0.0, 0.0]               # MZ environment: shared only by MZ co-twins. In
                                 #   everyone else it acts like unique environment.
+  # D: [0.0, 0.0]                # dominance deviations (shared by relatives with both
+                                #   alleles identical by descent: 1/4 for siblings)
+  # AA: [0.0, 0.0]               # additive-by-additive epistasis (1/4 for siblings and
+                                #   parent-child, 1/16 grandparents, 1/64 cousins)
                                 # Everyone has S, TW and MZ in every generation; only the
                                 #   relatives named above share them.
                                 # F (family environment) is not entered: it follows from
@@ -124,6 +128,10 @@ vt:                             # vertical transmission (VT): parents' traits sh
                                 #   trait VT. F's variance follows from these paths (shown
                                 #   by preview()). For different paths for fathers and
                                 #   mothers use f_paternal and f_maternal instead of f.
+                                #   For different paths to daughters, add
+                                #     daughters: {f_paternal: ..., f_maternal: ...}
+                                #   (or daughters: {f: ...}); the paths above then
+                                #   apply to sons.
 
 # ----- 2. LESS-USED SETTINGS -------------------------------------------------
 
@@ -153,6 +161,13 @@ gwas:
 # ----- 3. RARELY-USED SETTINGS -----------------------------------------------
 
 # mating:
+#   hold: correlation                       # correlation = spouses are paired to the
+#                                           #   correlations r in every generation;
+#                                           #   mu = r applies to the founders, and the
+#                                           #   copath mu (spousal covariance relative to
+#                                           #   the variances) is held at that value, so
+#                                           #   the spouse correlation rises as AM and VT
+#                                           #   raise the variance (Cloninger 1980)
 #   r_scale_by_generation: [0, 0, ..., 1]   # one multiplier of r per generation
 #                                           #   (e.g. AM only in the last generation)
 #   phenotype: custom
@@ -172,6 +187,53 @@ stratification:
                                 #   in generation-0 phenotypic SD units
   cross_mating: 0.0             # proportion of matings between populations (admixture)
 
+sex:                            # sex differences (all optional; default: none)
+  mean_difference: [0, 0]       # mean of males minus females, in generation-0 SD units
+  # variance_male:              # variances for one sex, any of the keys of 'variance'
+  #   A_pgs: [0.3, 0.2]         #   (A_pgs, A_latent, S, TW, MZ, D, AA); keys left out take
+  # variance_female:            #   the values in 'variance'. E is the remainder in each sex.
+  #   A_pgs: [0.2, 0.2]         #   (scalar sex differences: same effects, different size)
+  correlation_mf:               # male-female correlation of the effects of a component
+    A_latent: [1, 1]            #   (1 = the same effects; below 1 = partly different
+    S: [1, 1]                   #   genes or environments act in males and females:
+    TW: [1, 1]                  #   qualitative sex differences). The PGS is the same
+                                #   score in both sexes, so qualitative genetic
+                                #   differences act through the latent CVs.
+
+age:                            # age moderation (all optional; default: none). The variances
+                                #   above are those at reference_age; components may change
+                                #   with age, half of the change from birth by half_change_age.
+  reference_age: 40
+  young_age: 10                 # the age compared with reference_age in the two settings below
+  half_change_age: 15
+  correlation_young:            # correlation of a component's effects at young_age with those
+    A: [1, 1]                   #   at reference_age (1 = no qualitative change)
+    S: [1, 1]
+    E: [1, 1]
+  variance_ratio_young:         # a component's variance at young_age / at reference_age
+    A_pgs: [1, 1]               #   (1 = no change)
+    A_latent: [1, 1]
+    F: [1, 1]
+    S: [1, 1]
+    E: [1, 1]
+                                # With age moderation, traits in the data are at each person's
+                                #   age, mating phenotypes at the marriage ages (ages section),
+                                #   parenting phenotypes at the parents' mean ages at a birth.
+
+binary:
+  prevalence: [0.0, 0.0]        # per trait: 0 = continuous; otherwise the trait is binary
+                                #   (liability-threshold model, Falconer 1965): Y is the
+                                #   liability and B_<trait> = 1 when Y exceeds the threshold
+                                #   that gives this prevalence in the index generation
+
+adoption:                       # adoption design only
+  birth_parent_F: 0.0           # proportion of the adoptee's family environment F that
+                                #   comes from the birth parents (e.g. prenatal), 0 to 1
+  selective_placement: 0.0      # correlation between birth and adoptive couples on a
+                                #   placement index (0 = random placement), 0 to 0.95
+  placement_weights: [1, 1]     # per trait: the index is the weighted sum of both
+                                #   parents' traits
+
 ages:                           # ages at measurement (no deaths are modelled)
   # index_generation:           # the index generation: the twins and their siblings
   #   mean: 44                  #   (the children in the nuclear design). Defaults make
@@ -181,6 +243,8 @@ ages:                           # ages at measurement (no deaths are modelled)
   mother_mean: 28               # mother's mean age at a child's birth
   father_mean: 30               # father's mean age at a child's birth
   sd: 5                         # SD of parents' ages at birth
+  marriage_male: 28             # ages at which spouses choose each other (they matter
+  marriage_female: 26           #   only with age moderation, section 'age')
                                 # Relatives at the ends of an extended pedigree (index
                                 #   children, cousins, spouses' siblings) whose age comes
                                 #   out negative were not yet born and are left out.

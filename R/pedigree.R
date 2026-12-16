@@ -39,9 +39,9 @@
 .append_people <- function(gen, add) {
   fields <- c("id", "father", "mother", "male", "pop", "anc", "father_row", "mother_row",
               "rear_father", "rear_mother", "tag")
-  mats <- c("gp", "Hop", "Hom", "Hlp", "Hlm", "comp", "Y", "MP", "PP")
   for (f in fields) if (!is.null(gen[[f]]) || !is.null(add[[f]])) gen[[f]] <- c(gen[[f]], add[[f]])
-  for (f in mats) if (!is.null(gen[[f]])) gen[[f]] <- rbind(gen[[f]], add[[f]])
+  # every per-person matrix (haplotypes, components, phenotypes, basis values)
+  for (f in names(gen)) if (is.matrix(gen[[f]]) && nrow(gen[[f]]) == gen$n) gen[[f]] <- rbind(gen[[f]], add[[f]])
   gen$n <- gen$n + add$n
   gen
 }
@@ -89,33 +89,61 @@
     h <- newhap("lat", tgt$Hlp[rows, , drop = FALSE], tgt$Hlm[rows, , drop = FALSE], par$Hlp, par$Hlm, eff$lat$pos)
     tw$Hlp <- h[[1]]; tw$Hlm <- h[[2]]
   }
-  Fm <- tgt$comp[rows, ci("F"), drop = FALSE]
+  # twins share their family environment and the basis values of S and TW
+  # (so opposite-sex twins differ only by the sex-specific read-out), MZ
+  # twins also MZ
+  Fb <- tgt$bF[rows, , drop = FALSE]
   envd <- .draw_env(model, n)
-  if ("S" %in% model$types) envd$S <- tgt$comp[rows, ci("S"), drop = FALSE]
-  if ("TW" %in% model$types) envd$TW <- tgt$comp[rows, ci("TW"), drop = FALSE]
-  if ("MZ" %in% model$types && any(mz)) envd$MZ[mz, ] <- tgt$comp[rows[mz], ci("MZ"), drop = FALSE]
-  tw <- .assemble(tw, model, eff, Fm, envd, .pop_env(model, tw$anc))
+  for (b in c("S", "S2", "Sa", "S2a", "TW", "TW2")) if (!is.null(envd[[b]])) envd[[b]] <- tgt[[paste0("b", b)]][rows, , drop = FALSE]
+  if ("MZ" %in% model$types && any(mz)) envd$MZ[mz, ] <- tgt$bMZ[rows[mz], , drop = FALSE]
+  tw <- .assemble(tw, model, eff, Fb, envd, .pop_env(model, tw$anc))
   tw$rear_father <- tw$father; tw$rear_mother <- tw$mother
   tw
 }
 
 # Re-rear an adoptee with an adoptive couple: F from the adoptive parents'
 # parenting phenotypes, S shared with the adoptive siblings (or new).
-.adopt <- function(tgt, par, row, adoptive_m, adoptive_f, sib_row, model, eff) {
+.adopt <- function(tgt, par, row, adoptive_m, adoptive_f, sib_row, model, eff, birth_m, birth_f, bF = 0) {
   k <- model$k
   ci <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
-  comp <- tgt$comp[row, , drop = FALSE]
-  comp[, ci("F")] <- par$PP[adoptive_m, , drop = FALSE] %*% t(model$fp) + par$PP[adoptive_f, , drop = FALSE] %*% t(model$fm)
-  if ("S" %in% model$types)
-    comp[, ci("S")] <- if (!is.na(sib_row)) tgt$comp[sib_row, ci("S"), drop = FALSE] else .rmvn(1, model$Env$S)
-  Y <- matrix(0, 1, k)
-  for (ty in model$types) Y <- Y + comp[, ci(ty), drop = FALSE]
-  tgt$comp[row, ] <- comp
-  tgt$Y[row, ] <- Y
-  tgt$MP[row, ] <- comp %*% t(model$W)
-  tgt$PP[row, ] <- comp %*% t(model$V)
+  male <- tgt$male[row] == 1
+  # family environment: from the adoptive (rearing) parents, or a proportion
+  # bF of it from the birth parents (e.g. prenatal influences)
+  PPm <- (1 - bF) * par$PP[adoptive_m, , drop = FALSE] + bF * par$PP[birth_m, , drop = FALSE]
+  PPf <- (1 - bF) * par$PP[adoptive_f, , drop = FALSE] + bF * par$PP[birth_f, , drop = FALSE]
+  Fb <- .f_from_parents(model, PPm, PPf)
+  tgt$bF[row, ] <- Fb
+  tgt$comp[row, ci("F")] <- .f_own(model, Fb, male)
+  if ("S" %in% model$types) {
+    for (b in c("S", "S2", "Sa", "S2a")) {
+      fld <- paste0("b", b)
+      if (is.null(tgt[[fld]])) next
+      tgt[[fld]][row, ] <- if (!is.na(sib_row)) tgt[[fld]][sib_row, ] else .rmvn(1, model$Rb$S)
+    }
+    bs <- function(b) if (!is.null(tgt[[b]])) tgt[[b]][row, , drop = FALSE]
+    tgt$comp[row, ci("S")] <- .readout(model, male, "S", bs("bS"), bs("bS2"))
+    if (!is.null(tgt$a2_S)) tgt$a2_S[row, ] <- .readout(model, male, "S", bs("bSa"), bs("bS2a"))
+  }
+  tgt <- .finish_person(tgt, model, row)
   tgt$rear_father[row] <- par$id[adoptive_m]; tgt$rear_mother[row] <- par$id[adoptive_f]
   tgt
+}
+
+# Selective placement: re-pair the birth couples with the adoptive couples so
+# that a placement index of the two couples (the weighted sum of both
+# parents' traits) correlates about r: both sorted, after adding noise to the
+# birth couples' index (normal noise with SD sqrt(1/r^2 - 1) times the
+# index SD gives a correlation of r).
+.selective_placement <- function(fams, par, couples, model, ad) {
+  r <- ad$selective_placement
+  w <- rep_len(unlist(ad$placement_weights), model$k)
+  idx <- function(c) as.vector((par$Y[couples$m[c], , drop = FALSE] + par$Y[couples$f[c], , drop = FALSE]) %*% w)
+  A <- vapply(fams, function(x) x$couple, numeric(1)); B <- vapply(fams, function(x) x$birth, numeric(1))
+  Ia <- idx(A); Ib <- idx(B)
+  noisy <- Ib + stats::rnorm(length(Ib), 0, stats::sd(Ib) * sqrt(1 / r^2 - 1))
+  newB <- B[order(noisy)][rank(Ia, ties.method = "first")]
+  for (i in seq_along(fams)) fams[[i]]$birth <- newB[i]
+  fams
 }
 
 # Choose index couples (rows of 'couples' in generation G-1) whose blood
@@ -292,8 +320,10 @@
                     generation = .gen_offset[[g]], male = gen$male[r], adopted = mem$adopted[ii],
                     .ord = ii, stringsAsFactors = FALSE)
     if (model$strat) { d$pop <- gen$pop[r]; d$ancestry_pop1 <- gen$anc[r] }
-    cbind(d, gen$Y[r, , drop = FALSE], gen$comp[r, , drop = FALSE],
-          gen$MP[r, , drop = FALSE], gen$PP[r, , drop = FALSE])
+    x <- cbind(d, gen$Y[r, , drop = FALSE], gen$comp[r, , drop = FALSE],
+               gen$MP[r, , drop = FALSE], gen$PP[r, , drop = FALSE])
+    a2 <- .a2_cols(gen, r, model)
+    if (is.null(a2)) x else cbind(x, a2)
   })
   d <- do.call(rbind, parts)
   d <- d[order(d$.ord), ]
@@ -393,6 +423,8 @@
   if (length(sel$fams) < nf)
     logl <- c(logl, sprintf("WARNING: only %d non-overlapping families could be formed (requested %d); enlarge population: size",
                             length(sel$fams), nf))
+  if (design == "adoption" && spec$adoption$selective_placement > 0)
+    sel$fams <- .selective_placement(sel$fams, par, couples, model, spec$adoption)
   .memtrace("choose_index")
   kids <- sel$kids
   tgt$rear_father <- tgt$father; tgt$rear_mother <- tgt$mother
@@ -416,7 +448,8 @@
       b <- sel$fams[[f]]$birth; c <- sel$fams[[f]]$couple
       kb <- kids[[b]]; ad <- if (length(kb) == 1) kb else sample(kb, 1)
       ka <- kids[[c]]; sib <- if (length(ka)) ka[1] else NA_integer_
-      tgt <- .adopt(tgt, par, ad, couples$m[c], couples$f[c], sib, model, eff)
+      tgt <- .adopt(tgt, par, ad, couples$m[c], couples$f[c], sib, model, eff,
+                    couples$m[b], couples$f[b], spec$adoption$birth_parent_F)
       rows <- c(rows, ad)
     }
     adoptees <- data.frame(famid = seq_along(sel$fams), row = rows)
@@ -435,7 +468,7 @@
 
   # mating of the index generation and the index children
   cm <- if (model$strat) spec$stratification$cross_mating else 0
-  matesG <- .mate(tgt, model, model$R * model$rscale[length(model$rscale)], cm)
+  matesG <- .mate(tgt, model, model$Rseq[[length(model$Rseq)]], cm)
   logl <- c(logl, sprintf("index generation: N = %d (including co-twins), couples = %d, max mating deviation = %.5f",
                           tgt$n, matesG$stats["n_couples"], matesG$stats["max_dev"]))
   .memtrace("mating G")
@@ -466,6 +499,8 @@
     d <- d[!unborn, ]
   }
   d$age <- pmax(d$age, 0)
+  # traits and components at each person's age (age moderation)
+  d <- .apply_ages(d, model)
   first <- c("Famid", "ID", "Father_ID", "Mother_ID", "Rearing_Father_ID", "Rearing_Mother_ID", "Spouse_ID",
              "Cotwin_ID", "zygosity", "role", "side", "generation", "age", "male", "adopted")
   d <- d[, c(first, setdiff(names(d), first))]
@@ -496,7 +531,7 @@
                         clone_row = if (!is.null(dp$Cotwin_ID)) ifelse(dp$zygosity == "MZ", pr(dp$Cotwin_ID), 0L) else 0L)
       # an MZ co-twin copies the genome of whichever twin comes first
       cl <- ped$clone_row > seq_len(nrow(ped)); ped$clone_row[cl] <- 0L
-      ib <- .ibd_pairs(ped, cbind(pairs$row1, pairs$row2), ctx$kseed)
+      ib <- .ibd_pairs(ped, cbind(pairs$row1, pairs$row2), ctx$kseed, eff)
       pihat <- data.frame(Famid = dp$Famid[pairs$row1], ID1 = dp$ID[pairs$row1], ID2 = dp$ID[pairs$row2],
                           relationship = pairs$relationship, expected = pairs$expected, ib)
     }
@@ -524,10 +559,13 @@
   people <- .hap_people(list(ggp, gp, par, tgt, kidsG$gen),
                         lapply(list(ggp, gp, par, tgt, kidsG$gen), rows_of, ids = ids_all), eff)
   idx <- d$role == "index"
-  hb <- .bundle(people, calib_ids = d$ID[idx], calib_Y = as.matrix(d[idx, paste0("Y_", model$traits), drop = FALSE]),
+  # PGS calibration (make_pgs) uses the traits at the reference age, as in the population
+  hb <- .bundle(people, calib_ids = d$ID[idx], calib_Y = tgt$Y[match(d$ID[idx], tgt$id), , drop = FALSE],
                 score_ids = d$ID, eff, model)
+  hb$trio_ages <- .trio_ages(d)
   .memtrace("hap bundle")
-  rel <- .relatives_table(model, d)
+  d <- as.data.frame(.add_binary(d, model))
+  rel <- .relatives_table(model, d, spec$adoption)
   list(data = data.table::as.data.table(d), gw = gw, hb = hb, pihat = pihat, logl = logl,
        tgt = if (spec$output$generations_back > 0) tgt, matesG = matesG$couples,
        heldout = length(ho), relatives = rel)

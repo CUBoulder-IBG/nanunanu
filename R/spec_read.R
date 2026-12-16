@@ -127,9 +127,12 @@ read_spec <- function(file, override = NULL) {
         if (!is.null(traj)) {
           bad <- which(!traj$feasible)
           if (length(bad))
-            .err(log, "mating$r", sprintf("the cross-mate correlation target becomes impossible at generation %d (AM and VT change the within-person correlations of the mating phenotypes); lower the cross-trait entries of r",
-                                          bad[1] - 1))
-          VYf <- diag(traj$st$LyS %*% traj$sigs[[length(traj$sigs)]] %*% t(traj$st$LyS))
+            .err(log, "mating$r", if (identical(mdl$hold, "mu"))
+              sprintf("with mating: hold: mu the spouse correlation grows with the variance of the mating phenotypes, and becomes impossible (a correlation above 1, or an impossible set of correlations) at generation %d; lower r or the vertical transmission paths, or use hold: correlation",
+                      bad[1] - 1)
+              else sprintf("the cross-mate correlation target becomes impossible at generation %d (AM and VT change the within-person correlations of the mating phenotypes); lower the cross-trait entries of r",
+                           bad[1] - 1))
+          VYf <- diag(.vy(traj$st, traj$sigs[[length(traj$sigs)]])$avg)
           if (any(!is.finite(VYf)) || any(VYf > 1e3))
             .err(log, "vt", "the projected phenotypic variance explodes over generations; reduce the f paths or the assortative mating")
           attr(spec, "trajectory") <- traj
@@ -308,6 +311,8 @@ read_spec <- function(file, override = NULL) {
 
 .as_num_matrix <- function(val) {
   if (is.null(val)) return(NULL)
+  # YAML gives a row that mixes integers and decimals ([0.1, 0]) as a list
+  if (is.list(val)) val <- lapply(val, function(r) if (is.list(r) && length(r) && all(vapply(r, function(e) is.numeric(e) && length(e) == 1, logical(1)))) unlist(r) else r)
   if (is.numeric(val) && is.null(dim(val)) && length(val) == 1) return(matrix(val, 1, 1))
   if (is.list(val) && length(val) > 0 && all(vapply(val, function(r) is.numeric(r) && is.null(dim(r)), logical(1)))) {
     lens <- vapply(val, length, integer(1))

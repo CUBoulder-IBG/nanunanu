@@ -25,23 +25,26 @@
   G <- model$G
   rs <- model$rscale
   sig_t <- function(t) traj$sigs[[min(t, length(traj$sigs) - 1) + 1]]
-  R_t <- function(t) model$R * rs[min(t + 1, length(rs))]
+  R_t <- function(t) .R_gen(model, t, sig_t(t), st)
   # noise blocks shared by siblings / DZ / MZ twins
   blocks <- st$blocks
   sidx <- st$sidx
   share_mask <- function(type) {
     b <- character(0)
-    if (type %in% c("sib", "dz", "mz")) b <- c(b, intersect(c("S", "P"), blocks))
-    if (type == "adopt") b <- c(b, intersect("S", blocks))     # adoptive siblings share S only
-    if (type %in% c("dz", "mz")) b <- c(b, intersect("TW", blocks))
-    if (type == "mz") b <- c(b, intersect(c("MZ", "HOp", "HOm", "HLp", "HLm", "HPp", "HPm"), blocks))
+    Sb <- c("S", "S2", "Sa", "S2a")       # S and its sex and age bases
+    if (type %in% c("sib", "dz", "mz")) b <- c(b, intersect(c(Sb, "P"), blocks))
+    if (type == "adopt") b <- c(b, intersect(Sb, blocks))     # adoptive siblings share S only
+    if (type %in% c("dz", "mz")) b <- c(b, intersect(c("TW", "TW2"), blocks))
+    if (type == "mz") b <- c(b, intersect("MZ", blocks), grep("^H", blocks, value = TRUE))   # and the whole genome
     i <- unlist(lapply(b, sidx))
     M <- matrix(0, S, S); M[i, i] <- st$Nz[i, i]
     M
   }
+  Fr <- c(sidx("F"), if (st$fsex) sidx("Fd"))     # F as a son (and as a daughter)
   e <- new.env()
   e$n <- 0; e$J <- matrix(0, 0, 0); e$t <- integer(0); e$male <- integer(0); e$name <- character(0)
   e$noise_owner <- integer(0)
+  e$fa <- integer(0); e$mo <- integer(0); e$clone <- integer(0)   # genetic parents, MZ co-twin
   ix <- function(p) (p - 1) * S + seq_len(S)
   grow <- function(block_rows, Vnew, name, t, male) {
     n0 <- nrow(e$J)
@@ -49,6 +52,7 @@
     if (n0) { J[seq_len(n0), seq_len(n0)] <- e$J; J[n0 + seq_len(S), seq_len(n0)] <- block_rows; J[seq_len(n0), n0 + seq_len(S)] <- t(block_rows) }
     J[n0 + seq_len(S), n0 + seq_len(S)] <- Vnew
     e$J <- J; e$n <- e$n + 1; e$t <- c(e$t, t); e$male <- c(e$male, male); e$name <- c(e$name, name)
+    e$fa <- c(e$fa, 0L); e$mo <- c(e$mo, 0L); e$clone <- c(e$clone, 0L)
     e$n
   }
   e$founder <- function(name, t, male) grow(if (nrow(e$J)) matrix(0, S, nrow(e$J)) else NULL, sig_t(t), name, t, male)
@@ -56,44 +60,142 @@
     Rt <- R_t(t)
     if (all(Rt == 0)) return(invisible(NULL))
     Sg <- sig_t(t)
-    Smm <- st$WL %*% Sg %*% t(st$WL)
-    sd <- sqrt(diag(Smm)); C <- .diagm(sd) %*% Rt %*% .diagm(sd)
-    Si <- .inv(Smm)
-    Bh <- e$J[, ix(h), drop = FALSE] %*% t(st$WL)   # cov(x, z_h)
-    Bw <- e$J[, ix(w), drop = FALSE] %*% t(st$WL)   # cov(x, z_w)
-    add <- Bh %*% Si %*% C %*% Si %*% t(Bw)
+    Sm <- st$WL_m %*% Sg %*% t(st$WL_m); Sf <- st$WL_f %*% Sg %*% t(st$WL_f)
+    C <- .diagm(sqrt(diag(Sm))) %*% Rt %*% .diagm(sqrt(diag(Sf)))
+    Bh <- e$J[, ix(h), drop = FALSE] %*% t(st$WL_m)   # cov(x, z_h): the husband's mating phenotypes
+    Bw <- e$J[, ix(w), drop = FALSE] %*% t(st$WL_f)   # cov(x, z_w): the wife's
+    add <- Bh %*% .inv(Sm) %*% C %*% .inv(Sf) %*% t(Bw)
     e$J <- e$J + add + t(add)
     invisible(NULL)
   }
   # child of genetic parents f, m; F from rearing parents rf, rm (default the
   # genetic parents); 'share' = list of list(id = sibling, type = sib/dz/mz)
-  e$child <- function(name, f, m, male, share = list(), rf = f, rm = m) {
+  # (bF: proportion of F coming from the genetic parents when they are not the
+  # rearing parents)
+  e$child <- function(name, f, m, male, share = list(), rf = f, rm = m, bF = 0) {
     t <- e$t[f] + 1
-    gen_rows <- setdiff(seq_len(S), sidx("F"))
     Af <- st$Af; Am <- st$Am
-    Afg <- Af; Afg[sidx("F"), ] <- 0; Amg <- Am; Amg[sidx("F"), ] <- 0
-    Afr <- matrix(0, S, S); Afr[sidx("F"), ] <- Af[sidx("F"), ]
-    Amr <- matrix(0, S, S); Amr[sidx("F"), ] <- Am[sidx("F"), ]
-    terms <- list(list(Afg, f), list(Amg, m), list(Afr, rf), list(Amr, rm))
+    Afg <- Af; Afg[Fr, ] <- 0; Amg <- Am; Amg[Fr, ] <- 0
+    # D and AA are set from identity by descent below, not transmitted
+    for (ty in intersect(c("D", "AA"), model$types)) { Afg[sidx(ty), ] <- 0; Amg[sidx(ty), ] <- 0 }
+    Afr <- matrix(0, S, S); Afr[Fr, ] <- Af[Fr, ]
+    Amr <- matrix(0, S, S); Amr[Fr, ] <- Am[Fr, ]
+    terms <- list(list(Afg, f), list(Amg, m), list((1 - bF) * Afr, rf), list((1 - bF) * Amr, rm))
+    if (bF > 0) terms <- c(terms, list(list(bF * Afr, f), list(bF * Amr, m)))
     rows <- matrix(0, S, nrow(e$J))
     for (tm in terms) rows <- rows + tm[[1]] %*% e$J[ix(tm[[2]]), , drop = FALSE]
     V <- matrix(0, S, S)
     for (a in terms) for (b in terms) V <- V + a[[1]] %*% e$J[ix(a[[2]]), ix(b[[2]]), drop = FALSE] %*% t(b[[1]])
     V <- V + st$Nz
+    for (ty in intersect(c("D", "AA"), model$types)) V[sidx(ty), sidx(ty)] <- model$Rb[[ty]]
     for (sh in share) rows[, ix(sh$id)] <- rows[, ix(sh$id)] + share_mask(sh$type)
-    grow(rows, (V + t(V)) / 2, name, t, male)
+    id <- grow(rows, (V + t(V)) / 2, name, t, male)
+    e$fa[id] <- f; e$mo[id] <- m
+    mzs <- Filter(function(sh) sh$type == "mz", share)
+    if (length(mzs)) e$clone[id] <- mzs[[1]]$id
+    # D and AA are not transmitted, but relatives share them through
+    # identity by descent: set their covariances with everyone so far
+    if (any(c("D", "AA") %in% model$types) && id > 1) {
+      K <- e$kinship()
+      for (j in seq_len(id - 1)) {
+        cf <- e$nonadd_coef(id, j, K)
+        for (ty in intersect(c("D", "AA"), model$types)) {
+          bi <- ix(id)[sidx(ty)]; bj <- ix(j)[sidx(ty)]
+          v <- cf[[ty]] * model$Rb[[ty]]
+          e$J[bi, bj] <- e$J[bi, bj] + v; e$J[bj, bi] <- e$J[bj, bi] + t(v)
+        }
+      }
+      # the child's F is built from the rearing parents' traits, which include
+      # their D and AA, so it covaries with the child's own D and AA
+      fi <- ix(id)[Fr]
+      for (ty in intersect(c("D", "AA"), model$types)) {
+        ti <- ix(id)[sidx(ty)]
+        v <- Reduce(`+`, lapply(terms, function(tm) tm[[1]][Fr, , drop = FALSE] %*% e$J[ix(tm[[2]]), ti, drop = FALSE]))
+        e$J[fi, ti] <- e$J[fi, ti] + v; e$J[ti, fi] <- e$J[ti, fi] + t(v)
+      }
+    }
+    id
   }
-  e$ycov <- function(a, b) st$LyS %*% e$J[ix(a), ix(b), drop = FALSE] %*% t(st$LyS)
+  # kinship coefficients of the template's members (founders unrelated)
+  e$kinship <- function() {
+    n <- e$n; K <- matrix(0, n, n)
+    for (i in seq_len(n)) {
+      if (e$clone[i] > 0) { c0 <- e$clone[i]; K[i, ] <- K[c0, ]; K[, i] <- K[, c0]; K[i, i] <- K[c0, c0]; K[i, c0] <- K[c0, i] <- K[c0, c0]; next }
+      f <- e$fa[i]; m <- e$mo[i]
+      for (j in seq_len(i - 1)) K[i, j] <- K[j, i] <- 0.5 * ((if (f > 0) K[f, j] else 0) + (if (m > 0) K[m, j] else 0))
+      K[i, i] <- 0.5 * (1 + (if (f > 0 && m > 0) K[f, m] else 0))
+    }
+    K
+  }
+  # dominance (Delta7 = P(IBD2)) and additive-by-additive ((2 theta)^2)
+  # coefficients of a pair (non-inbred; ignores the small effects of
+  # assortative mating on these components)
+  e$nonadd_coef <- function(a, b, K) {
+    if (a == b) return(c(D = 1, AA = 1))
+    if (e$clone[a] == b || e$clone[b] == a) return(c(D = 1, AA = 1))
+    th <- function(x, y) if (x > 0 && y > 0) K[x, y] else 0
+    d7 <- th(e$fa[a], e$fa[b]) * th(e$mo[a], e$mo[b]) + th(e$fa[a], e$mo[b]) * th(e$mo[a], e$fa[b])
+    c(D = d7, AA = (2 * K[a, b])^2)
+  }
+  # trait covariance of a and b, read out for the given sexes (1 = male;
+  # default: their sexes in the template)
+  lys <- function(male) if (male == 1) st$LyS_m else st$LyS_f
+  e$ycov <- function(a, b, sa = e$male[a], sb = e$male[b]) lys(sa) %*% e$J[ix(a), ix(b), drop = FALSE] %*% t(lys(sb))
+  # the same averaged over pairs of ages (t1 of a, t2 of b; vectors of equal
+  # length): a component's read-out at age t is sd (g1(t) Lu1 + g2(t) Lu2),
+  # so the average covariance needs only the moments of g1, g2 over the pairs
+  sxn <- function(male) if (male == 1) "m" else "f"
+  e$ycov_ages <- function(a, b, sa, sb, t1, t2) {
+    if (!isTRUE(model$agefx)) return(e$ycov(a, b, sa, sb))
+    Jab <- e$J[ix(a), ix(b), drop = FALSE]
+    ga <- st$growv(t1); gb <- st$growv(t2); n <- length(t1)
+    La <- lapply(st$Lu[[sxn(sa)]], function(L) st$sdr[[sxn(sa)]] * L)
+    Lb <- lapply(st$Lu[[sxn(sb)]], function(L) st$sdr[[sxn(sb)]] * L)
+    C <- 0
+    for (x in 1:2) for (y in 1:2) {
+      M <- crossprod(ga[[x]], gb[[y]]) / n
+      if (all(M == 0)) next
+      C <- C + st$Ly %*% ((La[[x]] %*% Jab %*% t(Lb[[y]])) * M) %*% t(st$Ly)
+    }
+    C
+  }
+  # selective placement: link two unrelated couples A and B through a
+  # placement index z = w' (Y of both parents) correlated r between them
+  # (the same selection formula as for mating)
+  e$place <- function(A, B, w, r) {
+    if (r == 0) return(invisible(NULL))
+    lw <- function(p) as.vector(t(lys(e$male[p])) %*% w)
+    covz <- function(P) Reduce(`+`, lapply(P, function(p) e$J[, ix(p), drop = FALSE] %*% lw(p)))
+    a <- covz(A); bb <- covz(B)
+    va <- sum(vapply(A, function(p) sum(lw(p) * a[ix(p)]), numeric(1)))
+    vb <- sum(vapply(B, function(p) sum(lw(p) * bb[ix(p)]), numeric(1)))
+    add <- a %*% t(bb) * (r / sqrt(va * vb))
+    e$J <- e$J + add + t(add)
+    invisible(NULL)
+  }
   e
 }
 
-# Template extended family (generations G-2 .. G+1) and the expected
-# covariance of the traits for each kind of relative pair.
-.expected_relatives <- function(model, traj = NULL, adoption = TRUE) {
-  if (is.null(traj)) traj <- .expected_trajectory(model, generations = model$G + 1)
+# Relationships whose two members are interchangeable: in the sex-specific
+# rows, opposite-sex pairs are listed with the male first.
+.symmetric_rel <- c("MZ twins", "DZ twins", "siblings", "siblings (index children)",
+                    "children of MZ twins", "children of DZ twins")
+
+# Template extended family (generations G-2 .. G+1). 'v' gives the sexes of
+# the people of the index generation who have spouses and children in the
+# template (1 = male): the MZ pair (mz), the DZ twin (d1) and co-twin (d2).
+# Their spouses have the other sex. Returns the builder, the pairs (label,
+# first and second person) and the people whose sex does not affect anyone
+# else's state ("free": not parents or spouses in the template), whose
+# read-out can be taken for either sex.
+.rel_template <- function(model, traj, adoption, adopt_opts, v = c(mz = 1, d1 = 1, d2 = 0)) {
+  bF <- adopt_opts$birth_parent_F %||% 0; rsp <- adopt_opts$selective_placement %||% 0
+  wpl <- rep_len(unlist(adopt_opts$placement_weights %||% 1), model$k)
   G <- model$G
   b <- .ped_builder(model, traj)
   F_ <- function(nm, t, male) b$founder(nm, t, male)
+  wed <- function(x, y, t) if (b$male[x] == 1) b$marry(x, y, t) else b$marry(y, x, t)
+  kid <- function(nm, x, y, male, share = list()) if (b$male[x] == 1) b$child(nm, x, y, male, share) else b$child(nm, y, x, male, share)
   # grandparents
   gfp <- F_("paternal grandfather", G - 2, 1); gmp <- F_("paternal grandmother", G - 2, 0); b$marry(gfp, gmp, G - 2)
   gfm <- F_("maternal grandfather", G - 2, 1); gmm <- F_("maternal grandmother", G - 2, 0); b$marry(gfm, gmm, G - 2)
@@ -108,37 +210,34 @@
   sp <- list()
   for (au in list(pu, pa, mu, ma)) {
     s <- F_(paste("spouse of", b$name[au]), G - 1, 1 - b$male[au])
-    if (b$male[au] == 1) b$marry(au, s, G - 1) else b$marry(s, au, G - 1)
+    wed(au, s, G - 1)
     sp[[length(sp) + 1]] <- s
   }
   cous <- list()
-  for (i in 1:4) {
-    au <- list(pu, pa, mu, ma)[[i]]; s <- sp[[i]]
-    f <- if (b$male[au] == 1) au else s; m <- if (b$male[au] == 1) s else au
-    cous[[i]] <- b$child(paste("child of", b$name[au]), f, m, 1)
-  }
+  for (i in 1:4) cous[[i]] <- kid(paste("child of", b$name[list(pu, pa, mu, ma)[[i]]]), list(pu, pa, mu, ma)[[i]], sp[[i]], 1)
   # index sibship: an MZ pair, a DZ pair and an ordinary sibling (pairs between
   # the pairs are ordinary sibling pairs)
-  mz1 <- b$child("MZ twin", fa, mo, 1)
-  mz2 <- b$child("MZ co-twin", fa, mo, 1, list(list(id = mz1, type = "mz")))
-  dz1 <- b$child("DZ twin", fa, mo, 1, list(list(id = mz1, type = "sib"), list(id = mz2, type = "sib")))
-  dz2 <- b$child("DZ co-twin", fa, mo, 0, list(list(id = mz1, type = "sib"), list(id = mz2, type = "sib"), list(id = dz1, type = "dz")))
+  mz1 <- b$child("MZ twin", fa, mo, v[["mz"]])
+  mz2 <- b$child("MZ co-twin", fa, mo, v[["mz"]], list(list(id = mz1, type = "mz")))
+  dz1 <- b$child("DZ twin", fa, mo, v[["d1"]], list(list(id = mz1, type = "sib"), list(id = mz2, type = "sib")))
+  dz2 <- b$child("DZ co-twin", fa, mo, v[["d2"]], list(list(id = mz1, type = "sib"), list(id = mz2, type = "sib"), list(id = dz1, type = "dz")))
   ix_ <- c(mz1, mz2, dz1, dz2)
   sib <- b$child("sibling", fa, mo, 1, lapply(ix_, function(i) list(id = i, type = "sib")))
   # spouses' families, marriages of the index generation, index children
   spf <- F_("spouse's father", G - 1, 1); spm <- F_("spouse's mother", G - 1, 0); b$marry(spf, spm, G - 1)
-  sw <- b$child("spouse", spf, spm, 0)
+  sw <- b$child("spouse", spf, spm, 1 - v[["mz"]])
   ssib <- b$child("spouse's sibling", spf, spm, 1, list(list(id = sw, type = "sib")))
-  b$marry(mz1, sw, G)
-  k1 <- b$child("child", mz1, sw, 1)
-  k2 <- b$child("child's sibling", mz1, sw, 0, list(list(id = k1, type = "sib")))
-  # children of the MZ co-twin and of the DZ twin (each with an unrelated spouse)
-  s2 <- F_("spouse of MZ co-twin", G, 0); b$marry(mz2, s2, G)
-  kmz <- b$child("child of MZ co-twin", mz2, s2, 1)
-  s3 <- F_("spouse of DZ twin", G, 0); b$marry(dz1, s3, G)
-  kdz <- b$child("child of DZ twin", dz1, s3, 1)
-  s4 <- F_("spouse of DZ co-twin", G, 1); b$marry(s4, dz2, G)
-  kdz2 <- b$child("child of DZ co-twin", s4, dz2, 1)
+  wed(mz1, sw, G)
+  k1 <- kid("child", mz1, sw, 1)
+  k2 <- kid("child's sibling", mz1, sw, 0, list(list(id = k1, type = "sib")))
+  # children of the MZ co-twin and of the DZ twins (each with an unrelated spouse)
+  s2 <- F_("spouse of MZ co-twin", G, 1 - v[["mz"]]); wed(mz2, s2, G)
+  kmz <- kid("child of MZ co-twin", mz2, s2, 1)
+  s3 <- F_("spouse of DZ twin", G, 1 - v[["d1"]]); wed(dz1, s3, G)
+  kdz <- kid("child of DZ twin", dz1, s3, 1)
+  s4 <- F_("spouse of DZ co-twin", G, 1 - v[["d2"]]); wed(dz2, s4, G)
+  kdz2 <- kid("child of DZ co-twin", dz2, s4, 1)
+  pfa <- if (v[["mz"]] == 1) mz1 else sw; pmo <- if (v[["mz"]] == 1) sw else mz1
 
   pairs <- list(
     c("MZ twins", mz1, mz2), c("DZ twins", dz1, dz2), c("siblings", sib, mz1),
@@ -154,42 +253,122 @@
     c("maternal uncle's spouse-nephew", sp[[3]], mz1), c("maternal aunt's spouse-nephew", sp[[4]], mz1),
     c("spouse's father-index", spf, mz1), c("spouse's mother-index", spm, mz1),
     c("spouse's sibling-index", ssib, mz1),
-    c("father-child (index generation)", mz1, k1), c("mother-child (index generation)", sw, k1),
+    c("father-child (index generation)", pfa, k1), c("mother-child (index generation)", pmo, k1),
     c("siblings (index children)", k1, k2), c("grandparent-grandchild (index children)", fa, k1),
     c("MZ co-twin-niece/nephew", mz2, k1), c("DZ twin-niece/nephew", dz2, kdz),
     c("children of MZ twins", k1, kmz), c("children of DZ twins", kdz, kdz2),
     c("sibling-niece/nephew", sib, k1), c("MZ co-twin-spouse of MZ twin", mz2, sw),
     c("MZ twin's spouse-niece/nephew", sw, kmz))
+  free <- c(unlist(cous), sib, k1, k2, kmz, kdz, kdz2, ssib)
   if (adoption) {
     # a child born to an unrelated couple, adopted at birth by the parents:
     # F from the adoptive parents, S shared with the adoptive siblings
     bf <- F_("birth father", G - 1, 1); bm <- F_("birth mother", G - 1, 0); b$marry(bf, bm, G - 1)
-    ad <- b$child("adoptee", bf, bm, 1, lapply(c(ix_, sib), function(i) list(id = i, type = "adopt")), rf = fa, rm = mo)
+    b$place(c(bf, bm), c(fa, mo), wpl, rsp)
+    ad <- b$child("adoptee", bf, bm, 1, lapply(c(ix_, sib), function(i) list(id = i, type = "adopt")), rf = fa, rm = mo, bF = bF)
     bs <- b$child("biological sibling", bf, bm, 1)
     pairs <- c(pairs, list(
       c("adoptive father-adoptee", fa, ad), c("adoptive mother-adoptee", mo, ad),
       c("adoptive siblings", sib, ad), c("birth father-adoptee", bf, ad), c("birth mother-adoptee", bm, ad),
       c("biological siblings reared apart", bs, ad)))
+    free <- c(free, ad, bs)
   }
-  tr <- model$traits
-  out <- lapply(pairs, function(p) {
-    a <- as.integer(p[2]); bb <- as.integer(p[3])
-    C <- b$ycov(a, bb)
-    data.frame(relationship = p[1], trait1 = rep(tr, length(tr)), trait2 = rep(tr, each = length(tr)),
-               expected_cov = as.vector(C), stringsAsFactors = FALSE)
-  })
-  vy <- lapply(c(G - 2, G - 1, G, G + 1), function(t) {
-    i <- which(b$t == t)[1]
-    data.frame(relationship = paste0("variance (generation ", t - G, ")"), trait1 = rep(tr, length(tr)),
-               trait2 = rep(tr, each = length(tr)), expected_cov = as.vector(b$ycov(i, i)))
-  })
-  do.call(rbind, c(vy, out))
+  list(b = b, pairs = pairs, free = free)
+}
+
+# Expected covariance of the traits for each kind of relative pair. Rows with
+# sex1 = sex2 = "any" pool the sexes: the average, over the possible sexes of
+# the two relatives, of the within-sex covariance (the covariance after
+# removing sex differences in means). With sex differences in the model
+# (by_sex), rows for each combination of the relatives' sexes follow.
+# With age moderation, each covariance is averaged over the ages of the pairs
+# given by 'ages': a function(relationship, sex1, sex2) returning list(t1, t2)
+# (the ages of the first and second relatives of each pair, sexes "male",
+# "female" or "any"), or NULL for the typical ages of the template's
+# generations (model$age$typical, or 'ages_typical').
+.expected_relatives <- function(model, traj = NULL, adoption = TRUE, adopt_opts = NULL, by_sex = isTRUE(model$sexfx),
+                                ages = NULL, ages_typical = NULL) {
+  if (is.null(traj)) traj <- .expected_trajectory(model, generations = model$G + 1)
+  G <- model$G; tr <- model$traits; k <- model$k
+  typ <- ages_typical %||% model$age$typical %||% c("-2" = 100, "-1" = 72, "0" = 44, "1" = 15)
+  # the template is built for every combination of the sexes of the index-
+  # generation twins who have spouses and children in it: even without sex
+  # differences in the traits, whether a twin is the husband or the wife
+  # matters when the mating target or the vertical-transmission paths are not
+  # the same for men and women
+  vers <- as.matrix(expand.grid(mz = 1:0, d1 = 1:0, d2 = 1:0))
+  sxn <- c("female", "male")
+  agef <- isTRUE(model$agefx)
+  pair_ages <- function(lab, sa, sb, ga, gb, sym) {
+    if (!agef) return(NULL)
+    swap <- sym && sa == 0 && sb == 1
+    c1 <- if (by_sex) sxn[(if (swap) sb else sa) + 1] else "any"; c2 <- if (by_sex) sxn[(if (swap) sa else sb) + 1] else "any"
+    a <- if (is.null(ages)) NULL else ages(lab, c1, c2)
+    if (is.null(a) || !length(a$t1)) a <- list(t1 = typ[[as.character(ga)]], t2 = typ[[as.character(gb)]])
+    else if (swap) a <- list(t1 = a$t2, t2 = a$t1)
+    a
+  }
+  recs <- list()
+  add <- function(lab, sa, sb, C, Va, Vb, w) recs[[length(recs) + 1]] <<- list(lab = lab, sa = sa, sb = sb, C = C, Va = Va, Vb = Vb, w = w)
+  for (vi in seq_len(nrow(vers))) {
+    tp <- .rel_template(model, traj, adoption, adopt_opts, vers[vi, ])
+    b <- tp$b
+    sexes <- function(p) if (isTRUE(model$sexfx) && p %in% tp$free) c(1, 0) else b$male[p]
+    cv <- function(a, bb, sa, sb, ag) if (is.null(ag)) b$ycov(a, bb, sa, sb) else b$ycov_ages(a, bb, sa, sb, ag$t1, ag$t2)
+    for (p in tp$pairs) {
+      a <- as.integer(p[2]); bb <- as.integer(p[3])
+      sa_ <- sexes(a); sb_ <- sexes(bb)
+      for (sa in sa_) for (sb in sb_) {
+        ag <- pair_ages(p[1], sa, sb, b$t[a] - G, b$t[bb] - G, p[1] %in% .symmetric_rel)
+        add(p[1], sa, sb, cv(a, bb, sa, sb, ag),
+            diag(cv(a, a, sa, sa, if (!is.null(ag)) list(t1 = ag$t1, t2 = ag$t1))),
+            diag(cv(bb, bb, sb, sb, if (!is.null(ag)) list(t1 = ag$t2, t2 = ag$t2))),
+            1 / (nrow(vers) * length(sa_) * length(sb_)))
+      }
+    }
+    for (t in c(G - 2, G - 1, G, G + 1)) {
+      i <- which(b$t == t)[1]
+      lab <- sprintf("variance (generation %d)", t - G)
+      for (s in c(1, 0)) {
+        ag <- pair_ages(lab, s, s, t - G, t - G, FALSE)
+        if (!is.null(ag)) ag$t2 <- ag$t1
+        V <- cv(i, i, s, s, ag)
+        add(lab, s, s, V, diag(V), diag(V), 1 / (2 * nrow(vers)))
+      }
+    }
+  }
+  labs <- unique(vapply(recs, `[[`, "", "lab"))
+  labs <- c(grep("^variance", labs, value = TRUE), grep("^variance", labs, value = TRUE, invert = TRUE))
+  row <- function(lab, s1, s2, sel) {
+    w <- vapply(sel, `[[`, 0, "w"); w <- w / sum(w)
+    C <- Reduce(`+`, Map(function(r, wi) wi * r$C, sel, w))
+    Va <- Reduce(`+`, Map(function(r, wi) wi * r$Va, sel, w)); Vb <- Reduce(`+`, Map(function(r, wi) wi * r$Vb, sel, w))
+    cr <- if (grepl("^variance", lab)) stats::cov2cor(C) else C / sqrt(outer(Va, Vb))
+    data.frame(relationship = lab, sex1 = s1, sex2 = s2, trait1 = rep(tr, k), trait2 = rep(tr, each = k),
+               expected_cov = as.vector(C), expected_cor = as.vector(cr), stringsAsFactors = FALSE)
+  }
+  out <- list()
+  for (lab in labs) {
+    sel <- Filter(function(r) r$lab == lab, recs)
+    out[[length(out) + 1]] <- row(lab, "any", "any", sel)
+    if (!by_sex) next
+    # orient opposite-sex pairs of interchangeable relatives male first
+    if (lab %in% .symmetric_rel) sel <- lapply(sel, function(r) {
+      if (r$sa == 0 && r$sb == 1) list(lab = r$lab, sa = 1, sb = 0, C = t(r$C), Va = r$Vb, Vb = r$Va, w = r$w) else r })
+    combos <- unique(t(vapply(sel, function(r) c(r$sa, r$sb), numeric(2))))
+    combos <- combos[order(-combos[, 1], -combos[, 2]), , drop = FALSE]
+    for (j in seq_len(nrow(combos))) {
+      cs <- Filter(function(r) r$sa == combos[j, 1] && r$sb == combos[j, 2], sel)
+      out[[length(out) + 1]] <- row(lab, sxn[combos[j, 1] + 1], sxn[combos[j, 2] + 1], cs)
+    }
+  }
+  do.call(rbind, out)
 }
 
 # Realized covariances for the same kinds of pairs in simulated extended
 # families (for checking against .expected_relatives()). Pairs are formed
 # within families from the roles; each pair counts once.
-.realized_relatives <- function(d) {
+.realized_relatives <- function(d, by_sex = FALSE) {
   d <- as.data.frame(d)
   tr <- sub("^Y_", "", grep("^Y_", names(d), value = TRUE))
   Y <- as.matrix(d[, paste0("Y_", tr), drop = FALSE])
@@ -255,8 +434,9 @@
   }
   # in-laws
   spr <- sp
-  addp("spouse's father-index", row(f[idx], d$Father_ID[spr]), idx)
-  addp("spouse's mother-index", row(f[idx], d$Mother_ID[spr]), idx)
+  only <- function(r, rl) { r[!is.na(r) & d$role[r] != rl] <- NA; r }
+  addp("spouse's father-index", only(row(f[idx], d$Father_ID[spr]), "spouse_father"), idx)
+  addp("spouse's mother-index", only(row(f[idx], d$Mother_ID[spr]), "spouse_mother"), idx)
   ss <- which(d$role == "spouse_sibling")
   isp <- which(d$role == "index_spouse")
   ssp <- isp[match(paste(f[ss], d$Father_ID[ss], d$Mother_ID[ss]), paste(f[isp], d$Father_ID[isp], d$Mother_ID[isp]))]
@@ -265,6 +445,10 @@
   kc <- which(d$role == "index_child")
   kf <- row(f[kc], d$Father_ID[kc]); km <- row(f[kc], d$Mother_ID[kc])
   ip <- ifelse(d$role[kf] == "index", kf, km); spp <- ifelse(d$role[kf] == "index", km, kf)
+  # children of adoptees are left out of the index-children relationships
+  # (their parent's family environment differs from that of the template)
+  keep <- is.na(ip) | adp[ip] == 0
+  kc <- kc[keep]; kf <- kf[keep]; km <- km[keep]; ip <- ip[keep]; spp <- spp[keep]
   addp("father-child (index generation)", kf, kc)
   addp("mother-child (index generation)", km, kc)
   # ordinary (non-twin) siblings of the index parent with that parent's children
@@ -300,16 +484,82 @@
     addp("MZ twin's spouse-niece/nephew", row(f[ipz], d$Spouse_ID[cot]), kcz)
   }
   for (g in sort(unique(d$generation))) {
-    i <- which(d$generation == g & d$role != "index_spouse" & !d$role %in% c("spouse_father", "spouse_mother", "spouse_sibling", "aunt_uncle_spouse"))
+    i <- which(d$generation == g & adp == 0 & d$role != "index_spouse" &
+                 !d$role %in% c("spouse_father", "spouse_mother", "spouse_sibling", "aunt_uncle_spouse", "birth_father", "birth_mother", "biological_sibling"))
+    if (g == 1) i <- intersect(i, kc)
     if (length(i) > 1) P[[length(P) + 1]] <- list(sprintf("variance (generation %d)", g), i, i)
   }
-  out <- lapply(P, function(p) {
-    A <- Y[p[[2]], , drop = FALSE]; B <- Y[p[[3]], , drop = FALSE]
-    C <- crossprod(sweep(A, 2, colMeans(A)), sweep(B, 2, colMeans(B))) / nrow(A)
-    data.frame(relationship = p[[1]], trait1 = rep(tr, length(tr)), trait2 = rep(tr, each = length(tr)),
-               realized_cov = as.vector(C), n_pairs = nrow(A))
-  })
-  do.call(rbind, out)
+  bin <- intersect(paste0("B_", tr), names(d))
+  Bm <- if (length(bin)) as.matrix(d[, bin, drop = FALSE]) else NULL
+  male <- d$male
+  k <- length(tr)
+  # covariances of sex-centred values (sex differences in means removed),
+  # pooled over the sexes, and optionally for each combination of sexes
+  csex <- function(X, mm) { for (s in unique(mm)) { i <- mm == s; X[i, ] <- sweep(X[i, , drop = FALSE], 2, colMeans(X[i, , drop = FALSE])) }; X }
+  stat <- function(lab, a, b, s1, s2) {
+    A <- csex(Y[a, , drop = FALSE], male[a]); B <- csex(Y[b, , drop = FALSE], male[b])
+    C <- crossprod(A, B) / nrow(A)
+    V <- sqrt(outer(colMeans(A^2), colMeans(B^2)))
+    r <- data.frame(relationship = lab, sex1 = s1, sex2 = s2, trait1 = rep(tr, k), trait2 = rep(tr, each = k),
+                    realized_cov = as.vector(C), realized_cor = as.vector(C / V), n_pairs = nrow(A))
+    if (!is.null(Bm)) {
+      # tetrachoric correlation between the binary versions of the traits
+      # (estimates the liability correlation, expected_cor)
+      tt <- rep(NA_real_, nrow(r))
+      if (!grepl("^variance", lab)) for (q in seq_len(nrow(r))) {
+        b1 <- paste0("B_", r$trait1[q]); b2 <- paste0("B_", r$trait2[q])
+        if (b1 %in% bin && b2 %in% bin) tt[q] <- .tetrachoric(Bm[a, b1], Bm[b, b2])
+      }
+      r$realized_tetrachoric <- tt
+    }
+    r
+  }
+  sxn <- c("female", "male")
+  out <- list()
+  ages_of <- list()     # ages of the pairs, by relationship and sexes (for the expected values)
+  age <- if (is.null(d$age)) rep(NA_real_, nrow(d)) else d$age
+  keep_ages <- function(lab, s1, s2, a, b) ages_of[[paste(lab, s1, s2, sep = "|")]] <<- list(t1 = age[a], t2 = age[b])
+  for (p in P) {
+    a <- p[[2]]; b <- p[[3]]
+    out[[length(out) + 1]] <- stat(p[[1]], a, b, "any", "any")
+    keep_ages(p[[1]], "any", "any", a, b)
+    if (!by_sex) next
+    if (p[[1]] %in% .symmetric_rel) {   # opposite-sex pairs: male first
+      sw <- male[a] == 0 & male[b] == 1
+      a0 <- a; a[sw] <- b[sw]; b[sw] <- a0[sw]
+    }
+    for (s1 in 1:0) for (s2 in 1:0) {
+      i <- male[a] == s1 & male[b] == s2
+      if (sum(i) >= 2) out[[length(out) + 1]] <- stat(p[[1]], a[i], b[i], sxn[s1 + 1], sxn[s2 + 1])
+      if (any(i)) keep_ages(p[[1]], sxn[s1 + 1], sxn[s2 + 1], a[i], b[i])
+    }
+  }
+  res <- do.call(rbind, out)
+  attr(res, "ages") <- ages_of
+  res
+}
+
+# Bivariate standard normal probability P(X > h, Y > k) with correlation rho
+# (by integrating over the correlation; Drezner & Wesolowsky's identity).
+.pbvn_upper <- function(h, k, rho) {
+  base <- stats::pnorm(-h) * stats::pnorm(-k)
+  if (rho == 0) return(base)
+  f <- function(r) exp(-(h^2 - 2 * r * h * k + k^2) / (2 * (1 - r^2))) / sqrt(1 - r^2)
+  base + stats::integrate(f, 0, rho)$value / (2 * pi)
+}
+
+# Tetrachoric correlation of two 0/1 vectors: the correlation of bivariate
+# normal liabilities, with thresholds set by the observed prevalences, that
+# reproduces the observed proportion of pairs in which both are 1.
+.tetrachoric <- function(x, y) {
+  ok <- !is.na(x) & !is.na(y); x <- x[ok]; y <- y[ok]
+  px <- mean(x); py <- mean(y); p11 <- mean(x == 1 & y == 1)
+  if (length(x) < 10 || px %in% c(0, 1) || py %in% c(0, 1)) return(NA_real_)
+  h <- stats::qnorm(1 - px); k <- stats::qnorm(1 - py)
+  g <- function(r) .pbvn_upper(h, k, r) - p11
+  lo <- -0.999; hi <- 0.999
+  if (g(lo) > 0) return(lo); if (g(hi) < 0) return(hi)
+  stats::uniroot(g, c(lo, hi), tol = 1e-7)$root
 }
 
 #' Expected covariances between relatives, without simulating
@@ -346,9 +596,30 @@
 #'   same for every design: it includes twins, the extended relatives and the
 #'   adoption relationships (adoptive parents and siblings, birth parents,
 #'   biological siblings reared apart).
-#' @return A data frame with columns \code{relationship}, \code{trait1},
-#'   \code{trait2} and \code{expected_cov} (the covariance of
-#'   \code{trait1} in the first relative with \code{trait2} in the second).
+#' @param ages Only matters with age moderation (section \code{age}): the
+#'   ages at which the relatives are compared. \code{NULL} (the default) uses
+#'   the typical age of each generation from the \code{ages} settings (the
+#'   index generation at \code{ages: index_generation: mean}, each generation
+#'   before it older by the mean age of parents at a birth, the index children
+#'   younger by the same). One number puts everyone at that age; a vector
+#'   named by generation (\code{"-2"}, \code{"-1"}, \code{"0"}, \code{"1"})
+#'   sets the ages of those generations. In \code{relatives_cov.csv} the
+#'   expected values are instead averaged over the actual ages of the pairs in
+#'   the sample.
+#' @return A data frame with columns \code{relationship}, \code{sex1},
+#'   \code{sex2}, \code{trait1},
+#'   \code{trait2}, \code{expected_cov} (the covariance of \code{trait1} in
+#'   the first relative with \code{trait2} in the second) and
+#'   \code{expected_cor} (the same as a correlation, which for a binary trait
+#'   is the correlation of the liabilities).
+#'   \code{sex1} and \code{sex2} are "any" for rows that pool the sexes
+#'   (the average, over the possible sexes of the two relatives, of the
+#'   covariance within sex combinations, that is after removing sex
+#'   differences in means). With sex differences in the settings (section
+#'   \code{sex}, or \code{vt: daughters}), rows for each combination of the
+#'   first and the second relative's sex follow ("male", "female"); for
+#'   interchangeable relatives such as DZ twins, the opposite-sex row lists the
+#'   male first.
 #'   Rows named "variance (generation g)" give the trait (co)variances in the
 #'   grandparents' (-2), parents' (-1), index (0) and index children's (1)
 #'   generations.
@@ -364,21 +635,33 @@
 #' subset(ex, relationship %in% c("MZ twins", "DZ twins", "spouses (parents)"))
 #' }
 #' @export
-expected_relatives <- function(spec) {
+expected_relatives <- function(spec, ages = NULL) {
   spec <- read_spec(spec)
-  .expected_relatives(attr(spec, "model"))
+  model <- attr(spec, "model")
+  typ <- model$age$typical
+  if (!is.null(ages)) {
+    if (length(ages) == 1 && is.null(names(ages))) typ[] <- ages
+    else { nm <- names(ages); if (is.null(nm) || !all(nm %in% names(typ))) stop("ages must be one number or a vector named by generation: '-2', '-1', '0', '1'", call. = FALSE); typ[nm] <- ages }
+  }
+  .expected_relatives(model, adopt_opts = spec$adoption, ages_typical = typ)
 }
 
 # Expected and realized covariances between relatives, for relatives_cov.csv.
 # The rows are the same for every design and choice of design_relatives;
 # relationships that the sample does not contain have realized_cov NA and
 # n_pairs 0.
-.relatives_table <- function(model, d) {
+.relatives_table <- function(model, d, adopt_opts = NULL) {
   tryCatch({
-    ex <- .expected_relatives(model)
-    re <- .realized_relatives(d)
-    r <- merge(ex, re, by = c("relationship", "trait1", "trait2"), all.x = TRUE, sort = FALSE)
+    re <- .realized_relatives(d, by_sex = isTRUE(model$sexfx))
+    ag <- attr(re, "ages")
+    agef <- function(lab, s1, s2) { a <- ag[[paste(lab, s1, s2, sep = "|")]]; if (is.null(a) || all(is.na(a$t1))) NULL else a }
+    ex <- .expected_relatives(model, adopt_opts = adopt_opts, ages = agef)
+    key <- c("relationship", "sex1", "sex2", "trait1", "trait2")
+    r <- merge(ex, re, by = key, all.x = TRUE, sort = FALSE)
     r$n_pairs[is.na(r$n_pairs)] <- 0L
-    r[order(match(r$relationship, unique(ex$relationship)), match(r$trait2, model$traits), match(r$trait1, model$traits)), ]
+    ord <- match(do.call(paste, r[key]), do.call(paste, ex[key]))
+    r <- r[order(ord), ]
+    rownames(r) <- NULL
+    r
   }, error = function(e) NULL)
 }

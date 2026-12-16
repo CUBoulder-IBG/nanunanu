@@ -169,6 +169,20 @@ instantly, before anything is simulated.
     P(IBD2), the proportion shared on both chromosomes, is the realized
     dominance relationship (expected 0.25 for full siblings, 0 for parents
     and children).}
+  \item{Binary trait, liability}{A binary trait (affected or not) is
+    modelled as a continuous liability, here the trait Y itself, with the
+    person affected when the liability exceeds a threshold (the
+    liability-threshold model; Falconer, 1965). Set \code{binary:
+    prevalence} per trait (0 = continuous). The threshold is fixed from the
+    expected variance of the liability in the index generation, so the
+    expected prevalence there is the one requested (the realized prevalence
+    differs a little between replicates); the same threshold applies to
+    every generation. The data get a 0/1 column \code{B_<trait>} beside the
+    liability \code{Y_<trait>}. Assortative mating and vertical
+    transmission act on the liability; the held-out GWAS is of the 0/1
+    outcome (linear regression), as a population GWAS of a disease would
+    be. The correlation of two relatives' liabilities is estimated from
+    their binary values by the tetrachoric correlation.}
   \item{Crossover interference}{A crossover makes another one nearby less
     likely, so crossovers are more evenly spaced than at random. This
     narrows the spread of pihat between pairs of relatives by about 10\%
@@ -183,6 +197,98 @@ instantly, before anything is simulated.
     uncles with their spouses, cousins, and the spouses' parents and
     siblings. Larger pedigrees can also be built from the whole-generation
     files (\code{output: generations_back}).}
+  \item{Dominance (D) and additive-by-additive epistasis (AA)}{Non-additive
+    genetic effects (\code{variance: D}, \code{variance: AA}). D is the
+    dominance deviation at every CV (the part of a genotype's effect not
+    explained by adding its two alleles); AA the interaction of the allele
+    counts at random pairs of CVs. Neither is passed from parent to child
+    the way additive effects are: relatives share D only where they share
+    both alleles identical by descent (a quarter of the genome for full
+    siblings, none for parent and child) and AA in proportion to the square
+    of their additive relationship (a quarter for siblings and for parent
+    and child, 1/16 for grandparents, 1/64 for first cousins; Cockerham,
+    1954). Expected covariances use these coefficients; they are exact under
+    random mating and approximate under assortative mating, which induces
+    small correlations between additive and non-additive values that the
+    expectations ignore (with D and AA each 0.15 and a spouse correlation
+    of 0.2, realized covariances are about 2 to 4\% above the expected
+    values). \code{pihat.csv} gives each pair's realized dominance
+    (\code{pihat_D}) and AA (\code{pihat_AA}) relationships. D and AA are
+    part of the "phenotypic" mating and parenting phenotypes, not of the
+    "genetic" ones (additive only).}
+  \item{Sex differences}{Optional (\code{sex} section). \emph{Mean
+    differences}: \code{sex: mean_difference} (males minus females, in
+    generation-0 standard deviations) is added as +d/2 to males' and -d/2 to
+    females' traits; it does not enter the mating or parenting phenotypes
+    (a constant for everyone of one sex changes neither who marries whom nor
+    anyone's family environment relative to others). \emph{Scalar} (or
+    quantitative) sex differences: \code{sex: variance_male} and
+    \code{sex: variance_female} give any component a different variance in
+    each sex; the same genes and environments act, with effects of
+    different size (Eaves et al., 1978; Neale et al., 2006). E is the remainder
+    in each sex, so the trait variance is 1 in each sex in generation 0.
+    \emph{Qualitative} sex differences: \code{sex: correlation_mf} below 1
+    means partly different genes (A_latent) or environments (S, TW) act in
+    the two sexes. Each person carries two independent sets of values; a
+    male's component is the first, a female's \eqn{r} times the first plus
+    \eqn{\sqrt{1 - r^2}} times the second, so the male-female correlation
+    of the component (for example between opposite-sex DZ twins' latent
+    genetic values, relative to same-sex pairs) is \eqn{r}. The specified PGS
+    is the same score in both sexes (as a PGS from a GWAS of both sexes
+    would be), so qualitative genetic differences act through the latent
+    CVs; its effect can still differ in size by sex (\code{variance_male} /
+    \code{variance_female} for \code{A_pgs}). \emph{Vertical transmission}:
+    \code{vt: daughters} gives different paths from parents to daughters.
+    All expected values take sex differences into account exactly: the
+    expectations carry each person's values as a son and as a daughter and
+    read them out by sex. In \code{relatives_cov.csv} the rows with
+    \code{sex1} and \code{sex2} "any" pool the sexes (covariances after
+    removing sex differences in means, averaged over the sexes), and rows
+    for each combination of the two relatives' sexes follow. The SEM-PGS
+    model has the same paths in both sexes; with sex differences
+    \code{pgs_truth.csv} gives the parameters of the trio covariances
+    averaged over sons and daughters (offspring traits centred within sex),
+    with delta and a defined from the additive genetic value averaged over
+    the sexes.}
+  \item{Age moderation}{Optional (\code{age} section): components that
+    change with age. The variances in \code{variance} (and \code{sex})
+    are those at \code{age: reference_age} (default 40). Two kinds of
+    change, both following the same time course, which slows with age:
+    \eqn{u(t) = 1 - e^{-t/\tau}}, the share of the lifetime change that has
+    happened by age \eqn{t}, with half of it by \code{half_change_age}
+    (default 15). \emph{Qualitative} change (\code{correlation_young}, for
+    A, S and E): each person carries two independent sets of values (for A,
+    the scores of two independent sets of effects at the same causal
+    variants) and the component at age \eqn{t} is
+    \eqn{\cos\theta(t)} times the first plus \eqn{\sin\theta(t)} times the
+    second, with \eqn{\theta} proportional to \eqn{u(t) - u(ref)}; the
+    component at ages \eqn{t_1} and \eqn{t_2} then correlates
+    \eqn{\cos(\theta(t_1) - \theta(t_2))}, and \code{correlation_young} is
+    this correlation between \code{young_age} (default 10) and the
+    reference age. This is a rotation model: the variance does not change,
+    only which genes or environments act.
+    \emph{Quantitative} change (\code{variance_ratio_young}, for A_pgs,
+    A_latent, F, S and E): the variance at \code{young_age} divided by that
+    at the reference age, changing linearly in \eqn{u(t)}. With sex
+    differences, male-female and age differences combine: the component's
+    correlation between a male at one age and a female at another is the
+    product of the two correlations. D, AA, TW and MZ do not change with
+    age. Where ages are used: traits in the family data are measured at
+    each person's age; mating phenotypes at \code{ages: marriage_male} and
+    \code{marriage_female}; parenting phenotypes at the parents' mean ages
+    at a birth (\code{ages: father_mean}, \code{mother_mean}); population
+    files (\code{generations_back}), the GWAS and the PGS calibration of
+    \code{make_pgs} at the reference age. The specified PGS is the PGS-CV
+    score at the reference age, so its correlation with the PGS-CV
+    genetic value at age \eqn{t} falls as \eqn{t} moves away from it. The
+    expected covariances in \code{relatives_cov.csv} are averaged over the
+    actual ages of the pairs in the sample; those of
+    \code{\link{expected_relatives}} use typical ages (or the ages given).
+    Because spouses are chosen on their traits at marriage and measured
+    later, their correlation in the data is below \code{mating: r} when a
+    component changes qualitatively. \code{pgs_truth.csv} computes the
+    expected values at the mean ages of the sampled offspring, fathers and
+    mothers.}
   \item{Unique environment, E}{Everything else: environmental influences not
     shared with relatives, plus measurement error. Never entered; it is
     whatever is left so that the trait's variance is 1 in generation 0.}
@@ -217,7 +323,12 @@ instantly, before anything is simulated.
     the spouses' traits are linked by a matrix mu chosen so that the
     covariance between husbands' and wives' traits equals
     VY_male x mu x VY_female (Cloninger, 1980). The effects of mating on all
-    other variables follow from the selection formula of Aitken (1934).}
+    other variables follow from the selection formula of Aitken (1934). By
+    default the spouse correlations r are held fixed in every generation
+    (so mu changes as the variances change); with \code{mating: hold: mu},
+    r applies to the founders and mu is held at its generation-0 value
+    instead, so the spouse correlations change (usually rise) as AM and VT
+    change the variances.}
   \item{Polygenic score (PGS)}{A weighted sum of a person's alleles: an
     estimate of their genetic predisposition. \code{dPGS} is the full score
     (both genome copies).}
@@ -309,7 +420,9 @@ the "upstream" one (the PGS, the parent's trait, or the wife).
     and \code{P_} with stratification), and the mating (\code{MP_}) and
     parenting (\code{PP_}) phenotypes, and the specified PGS: \code{dPGS_},
     \code{PGS_Tp_}, \code{PGS_Tm_}, \code{PGS_NTp_} and \code{PGS_NTm_}
-    for each trait (scaled so dPGS has variance 1 in generation 0). In the
+    for each trait (scaled so dPGS has variance 1 in generation 0).
+    Genetic values and PGS are centred at their base-population means, so
+    every component, and the liability, has mean 0. In the
     nuclear design the parents' \code{Father_ID} and \code{Mother_ID} point
     to the grandparents, who are not rows but whose genomes are kept so the
     parents' haplotypic PGS can be computed. Extended designs add
@@ -323,11 +436,18 @@ the "upstream" one (the PGS, the parent's trait, or the wife).
   \item{\code{pihat.csv}}{Extended designs: one row per pair of genetic
     relatives within a family: their IDs, relationship, expected pihat
     (from the pedigree) and the realized IBD0, IBD1, \code{pihat_D} (=
-    IBD2) and \code{pihat}.}
+    IBD2), \code{pihat} and, with AA epistasis, \code{pihat_AA}.}
   \item{\code{relatives_cov.csv}}{For each kind of relative pair (MZ
     twins, cousins, spouse's father, adoptive siblings, ...) and pair of
-    traits, the expected covariance (\code{\link{expected_relatives}}) and
-    the realized covariance and number of pairs in the sample. The rows are
+    traits, the expected covariance and correlation
+    (\code{\link{expected_relatives}}) and the realized covariance,
+    correlation and number of pairs in the sample (for binary traits also
+    the realized tetrachoric correlation, which estimates the liability
+    correlation). Covariances are computed after removing sex differences
+    in means. \code{sex1} and \code{sex2} are "any" (the sexes pooled) or,
+    with sex differences in the model, the sexes of the first and the
+    second relative (opposite-sex pairs of interchangeable relatives, such
+    as DZ twins, list the male first). The rows are
     the same for every design, so runs can be compared directly;
     relationships that a design does not sample have \code{n_pairs} 0 and
     \code{realized_cov} \code{NA}.}
@@ -434,7 +554,13 @@ Campbell, C. L., Furlotte, N. A., Eriksson, N., Hinds, D., & Auton, A. (2015). E
 
 Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. \emph{Genetical Research}, 36, 133-145. \doi{10.1017/S0016672300019765}
 
+Cockerham, C. C. (1954). An extension of the concept of partitioning hereditary variance for analysis of covariances among relatives when epistasis is present. \emph{Genetics}, 39, 859-882. \doi{10.1093/genetics/39.6.859}
+
+Eaves, L. J., Last, K. A., Young, P. A., & Martin, N. G. (1978). Model-fitting approaches to the analysis of human behaviour. \emph{Heredity}, 41, 249-320. \doi{10.1038/hdy.1978.101}
+
 Eaves, L. J., Heath, A. C., Martin, N. G., Maes, H. H., Neale, M. C., Kendler, K. S., Kirk, K. M., & Corey, L. A. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. \emph{Twin Research}, 2, 62-80. \doi{10.1375/twin.2.2.62}
+
+Falconer, D. S. (1965). The inheritance of liability to certain diseases, estimated from the incidence among relatives. \emph{Annals of Human Genetics}, 29, 51-76. \doi{10.1111/j.1469-1809.1965.tb00500.x}
 
 Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. \emph{Transactions of the Royal Society of Edinburgh}, 52, 399-433. \doi{10.1017/S0080456800012163}
 
@@ -447,6 +573,8 @@ Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes,
 Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
 
 Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
+
+Neale, M. C., Røysamb, E., & Jacobson, K. (2006). Multivariate genetic analysis of sex limitation and G x E interaction. \emph{Twin Research and Human Genetics}, 9, 481-489. \doi{10.1375/twin.9.4.481}
 
 Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
 

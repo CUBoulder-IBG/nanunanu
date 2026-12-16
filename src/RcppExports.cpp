@@ -58,6 +58,35 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// dom_score_cpp
+NumericMatrix dom_score_cpp(RawMatrix H1, RawMatrix H2, NumericMatrix W, NumericVector p);
+RcppExport SEXP _ETFD_PGS_dom_score_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP WSEXP, SEXP pSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< RawMatrix >::type H1(H1SEXP);
+    Rcpp::traits::input_parameter< RawMatrix >::type H2(H2SEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type W(WSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type p(pSEXP);
+    rcpp_result_gen = Rcpp::wrap(dom_score_cpp(H1, H2, W, p));
+    return rcpp_result_gen;
+END_RCPP
+}
+// aa_score_cpp
+NumericMatrix aa_score_cpp(RawMatrix H1, RawMatrix H2, IntegerMatrix pairs, NumericMatrix W, NumericVector p);
+RcppExport SEXP _ETFD_PGS_aa_score_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP pairsSEXP, SEXP WSEXP, SEXP pSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< RawMatrix >::type H1(H1SEXP);
+    Rcpp::traits::input_parameter< RawMatrix >::type H2(H2SEXP);
+    Rcpp::traits::input_parameter< IntegerMatrix >::type pairs(pairsSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type W(WSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type p(pSEXP);
+    rcpp_result_gen = Rcpp::wrap(aa_score_cpp(H1, H2, pairs, W, p));
+    return rcpp_result_gen;
+END_RCPP
+}
 // meiosis_free_cpp
 RawMatrix meiosis_free_cpp(RawMatrix H1, RawMatrix H2, IntegerVector parent);
 RcppExport SEXP _ETFD_PGS_meiosis_free_cpp(SEXP H1SEXP, SEXP H2SEXP, SEXP parentSEXP) {
@@ -138,8 +167,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // ibd_pairs_cpp
-NumericMatrix ibd_pairs_cpp(IntegerVector family, NumericVector ids, IntegerVector father, IntegerVector mother, IntegerVector clone_of, IntegerMatrix pairs, double seed, List map_mb, List map_cm_male, List map_cm_female, NumericVector len_male, NumericVector len_female, NumericVector nu_male, NumericVector p_male, NumericVector nu_female, NumericVector p_female, int nthreads);
-RcppExport SEXP _ETFD_PGS_ibd_pairs_cpp(SEXP familySEXP, SEXP idsSEXP, SEXP fatherSEXP, SEXP motherSEXP, SEXP clone_ofSEXP, SEXP pairsSEXP, SEXP seedSEXP, SEXP map_mbSEXP, SEXP map_cm_maleSEXP, SEXP map_cm_femaleSEXP, SEXP len_maleSEXP, SEXP len_femaleSEXP, SEXP nu_maleSEXP, SEXP p_maleSEXP, SEXP nu_femaleSEXP, SEXP p_femaleSEXP, SEXP nthreadsSEXP) {
+NumericMatrix ibd_pairs_cpp(IntegerVector family, NumericVector ids, IntegerVector father, IntegerVector mother, IntegerVector clone_of, IntegerMatrix pairs, double seed, List map_mb, List map_cm_male, List map_cm_female, NumericVector len_male, NumericVector len_female, NumericVector nu_male, NumericVector p_male, NumericVector nu_female, NumericVector p_female, int nthreads, IntegerVector loci_chrom, NumericVector loci_mb, IntegerMatrix aa_pairs);
+RcppExport SEXP _ETFD_PGS_ibd_pairs_cpp(SEXP familySEXP, SEXP idsSEXP, SEXP fatherSEXP, SEXP motherSEXP, SEXP clone_ofSEXP, SEXP pairsSEXP, SEXP seedSEXP, SEXP map_mbSEXP, SEXP map_cm_maleSEXP, SEXP map_cm_femaleSEXP, SEXP len_maleSEXP, SEXP len_femaleSEXP, SEXP nu_maleSEXP, SEXP p_maleSEXP, SEXP nu_femaleSEXP, SEXP p_femaleSEXP, SEXP nthreadsSEXP, SEXP loci_chromSEXP, SEXP loci_mbSEXP, SEXP aa_pairsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -160,7 +189,10 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< NumericVector >::type nu_female(nu_femaleSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type p_female(p_femaleSEXP);
     Rcpp::traits::input_parameter< int >::type nthreads(nthreadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(ibd_pairs_cpp(family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads));
+    Rcpp::traits::input_parameter< IntegerVector >::type loci_chrom(loci_chromSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type loci_mb(loci_mbSEXP);
+    Rcpp::traits::input_parameter< IntegerMatrix >::type aa_pairs(aa_pairsSEXP);
+    rcpp_result_gen = Rcpp::wrap(ibd_pairs_cpp(family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads, loci_chrom, loci_mb, aa_pairs));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -184,12 +216,14 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ETFD_PGS_unpack_haps_cpp", (DL_FUNC) &_ETFD_PGS_unpack_haps_cpp, 2},
     {"_ETFD_PGS_draw_haps_cpp", (DL_FUNC) &_ETFD_PGS_draw_haps_cpp, 3},
     {"_ETFD_PGS_score_haps_cpp", (DL_FUNC) &_ETFD_PGS_score_haps_cpp, 2},
+    {"_ETFD_PGS_dom_score_cpp", (DL_FUNC) &_ETFD_PGS_dom_score_cpp, 4},
+    {"_ETFD_PGS_aa_score_cpp", (DL_FUNC) &_ETFD_PGS_aa_score_cpp, 5},
     {"_ETFD_PGS_meiosis_free_cpp", (DL_FUNC) &_ETFD_PGS_meiosis_free_cpp, 3},
     {"_ETFD_PGS_dosage_cpp", (DL_FUNC) &_ETFD_PGS_dosage_cpp, 4},
     {"_ETFD_PGS_am_swap_cpp", (DL_FUNC) &_ETFD_PGS_am_swap_cpp, 9},
     {"_ETFD_PGS_gametes_cpp", (DL_FUNC) &_ETFD_PGS_gametes_cpp, 6},
     {"_ETFD_PGS_meiosis_apply_cpp", (DL_FUNC) &_ETFD_PGS_meiosis_apply_cpp, 7},
-    {"_ETFD_PGS_ibd_pairs_cpp", (DL_FUNC) &_ETFD_PGS_ibd_pairs_cpp, 17},
+    {"_ETFD_PGS_ibd_pairs_cpp", (DL_FUNC) &_ETFD_PGS_ibd_pairs_cpp, 20},
     {"_ETFD_PGS_relative_pairs_cpp", (DL_FUNC) &_ETFD_PGS_relative_pairs_cpp, 4},
     {NULL, NULL, 0}
 };

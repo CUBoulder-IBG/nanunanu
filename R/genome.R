@@ -67,19 +67,36 @@
 # (1-based rows within ped, 0 = founder of the pedigree), clone_row (row of
 # the MZ co-twin whose genome is shared, 0 = none). pairs: 2-column matrix of
 # rows. Returns IBD0, IBD1, IBD2 and pihat.
-.ibd_pairs <- function(ped, pairs, kseed) {
+.ibd_pairs <- function(ped, pairs, kseed, eff = NULL) {
   map <- .genetic_map()
   xi <- .xo_interference(map)
+  # loci and pairs of loci with AA epistasis, for pihat_AA
+  aa <- .aa_loci(eff)
   res <- ibd_pairs_cpp(as.integer(ped$family), as.numeric(ped$id), as.integer(ped$father_row) - 1L,
                        as.integer(ped$mother_row) - 1L, as.integer(ped$clone_row) - 1L,
                        matrix(as.integer(pairs) - 1L, ncol = 2), kseed,
                        unname(map$mb), unname(map$cm_male), unname(map$cm_female),
                        unname(map$len_male), unname(map$len_female),
-                       xi$nu_male, xi$p_male, xi$nu_female, xi$p_female, .threads())
+                       xi$nu_male, xi$p_male, xi$nu_female, xi$p_female, .threads(),
+                       aa$chrom, aa$mb, aa$pairs)
   # pihat_D, the proportion of the genome shared on both chromosomes (IBD2),
-  # is the dominance relationship of a non-inbred pair
-  colnames(res) <- c("IBD0", "IBD1", "pihat_D", "pihat")
+  # is the dominance relationship of a non-inbred pair; pihat_AA the realized
+  # additive-by-additive relationship over the pairs of epistatic CVs
+  colnames(res) <- c("IBD0", "IBD1", "pihat_D", "pihat", if (ncol(res) == 5) "pihat_AA")
   res
+}
+
+# Positions (0-based chromosome, Mb; sorted) of the CVs, and the AA pairs as
+# 0-based indices into them.
+.aa_loci <- function(eff) {
+  none <- list(chrom = integer(0), mb = numeric(0), pairs = matrix(0L, 0, 2))
+  if (is.null(eff) || (is.null(eff$obs$aa_pairs) && is.null(eff$lat$aa_pairs))) return(none)
+  pos <- rbind(eff$obs$pos, if (eff$lat$M > 0) eff$lat$pos)
+  o <- order(pos$chrom, pos$Mb); rank_of <- integer(nrow(pos)); rank_of[o] <- seq_along(o)
+  pr <- rbind(if (!is.null(eff$obs$aa_pairs)) eff$obs$aa_pairs,
+              if (!is.null(eff$lat$aa_pairs)) eff$lat$aa_pairs + eff$obs$M)
+  list(chrom = as.integer(pos$chrom[o] - 1L), mb = pos$Mb[o],
+       pairs = matrix(as.integer(rank_of[pr] - 1L), ncol = 2))
 }
 
 # Number of threads for compiled steps that run in parallel (IBD, meiosis):

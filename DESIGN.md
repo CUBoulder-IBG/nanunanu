@@ -201,6 +201,104 @@ generations.
   `preview()` estimates time and peak memory and warns above 80% of RAM.
 * `output: format: csv.gz` added.
 
+## Stage 3, part 1 (Dec 2026, version 0.3.0-dev)
+
+* Binary traits: `binary: prevalence` per trait (0 = continuous). Liability
+  = Y; threshold fixed in advance from the expected liability SD of the index
+  generation (mean 0), same threshold in every generation. `B_<trait>` beside
+  `Y_<trait>` in data and generation files. AM and VT act on the liability;
+  the held-out GWAS is of the 0/1 outcome (linear regression). relatives_cov
+  gains expected_cor, realized_cor and, for binary traits,
+  realized_tetrachoric. Genetic values and PGS are now centred at their
+  base-population means (needed for a known threshold; covariances unchanged).
+* `mating: hold: correlation | mu`. With mu, r applies to generation 0 and the
+  copath mu is held at its generation-0 value; r then follows the variances.
+  Targets for every generation come from the expected trajectory
+  (`model$Rseq`), so engine and expectations agree.
+* Adoption: `adoption: birth_parent_F` (proportion of the adoptee's F from the
+  birth parents' parenting phenotypes) and `selective_placement` (correlation
+  of birth and adoptive couples' placement index, the weighted sum of both
+  parents' traits; `placement_weights`). Engine: sort-matching with noise
+  SD sqrt(1/r^2 - 1). Expectations: the same selection formula as mating,
+  linking the two couples.
+* D and AA: `variance: D`, `variance: AA` (+ `correlation: D`, `AA`). D at
+  every CV (orthogonal dominance code), AA at M random pairs of CVs within
+  each CV set; variance shared between the PGS and latent sets by number of
+  CVs. Expectations: fresh components in the population recursion, except AA
+  regresses 1/4 on each parent's AA (so VT carries it into F); in the
+  relatives' template, D and AA covariances are set from Delta7 and
+  (2 theta)^2 (Cockerham 1954). Exact under random mating (checked with VT);
+  under AM, realized covariances ran 2-4% above expected with D = AA = 0.15,
+  r = 0.2 (accepted approximation). pihat.csv gains pihat_AA (realized AA
+  relationship at the epistatic pairs).
+
+## Stage 3, part 2: sex differences (Dec 2026)
+
+* `sex: mean_difference` (male minus female, generation-0 SD units): +d/2 to
+  males' and -d/2 to females' Y; not in mating or parenting phenotypes.
+  Binary thresholds give the requested prevalence over both sexes.
+* Scalar: `sex: variance_male` / `variance_female` override any key of
+  `variance` for one sex; E is the remainder in each sex (VY = 1 per sex in
+  generation 0).
+* Qualitative: `sex: correlation_mf` for A_latent, S and TW. Each person
+  carries two independent basis values; males read out the first, females
+  r b1 + sqrt(1 - r^2) b2. The specified PGS is the same score in both sexes
+  (qualitative genetic differences act through the latent CVs); A_pgs can
+  differ in size. Second latent effects are drawn last (default runs keep
+  their random-number sequence).
+* VT: `vt: daughters: {f | f_paternal, f_maternal}`; sons use the top-level
+  paths. F is carried as son-F and daughter-F (both computed for everyone).
+* Expectations: the state is sex-independent; sex-specific read-out matrices
+  L_m, L_f. Copath uses the men's and women's mating-phenotype covariances
+  (Mu = Smm_m^-1 C Smm_f^-1). Relatives' template built for all 8 sex
+  combinations of the index-generation twins who have spouses and children
+  (this also fixed a pre-existing error: with an asymmetric mating target or
+  fp != fm, rows through an index-generation marriage assumed the twin was
+  always the husband); people who are not parents or spouses in the template
+  are read out as either sex. relatives_cov.csv gains sex1/sex2 ("any" =
+  pooled within-sex covariance; per-sex rows when the model has sex
+  differences; opposite-sex interchangeable pairs male first). Realized
+  covariances are of sex-centred values.
+* pgs_truth: trio covariances averaged over sons and daughters (offspring Y
+  centred within sex); delta and a from the sex-averaged additive value.
+* Checked: closed forms (tests); 20 replicates x 3000 two-trait ETFD
+  families with every sex feature, AM with an asymmetric target and VT:
+  300 relatives_cov cells, 2 with |z| > 3, sd(z) 0.91; pgs_truth 84 cells,
+  2 with |z| > 3.
+* Also fixed: YAML matrices whose rows mix integers and decimals
+  ([[0.1, 0], [0, 0.1]]) were rejected.
+
+## Stage 3, part 3: age moderation (Dec 2026)
+
+* Section `age`: reference_age (40; `variance` is at this age), young_age
+  (10), half_change_age (15), correlation_young {A, S, E} (qualitative,
+  rotation) and variance_ratio_young {A_pgs, A_latent, F, S, E}
+  (quantitative). u(t) = 1 - exp(-t/tau), tau = half_change_age / ln 2;
+  theta(t) = kappa (u(t) - u(ref)) with cos theta(young) = correlation_young;
+  m(t) linear in u, 1 at ref and the ratio at young_age (error if it would be
+  negative at birth or in old age). D, AA, TW, MZ do not change with age.
+* Each rotating component has a second basis (for A: independent effects at
+  the same CVs, drawn last; S's bases shared by siblings; E unique).
+  theta(ref) = 0, so at the reference age everything equals the
+  no-age model: the specified PGS, GWAS and make_pgs calibration are at the
+  reference age.
+* Ages: family data at each person's age (components recomputed after ages
+  are assigned from hidden second-basis columns); mating phenotypes at
+  ages: marriage_male / marriage_female (new, 28 / 26); parenting phenotypes
+  at ages: father_mean / mother_mean; population files at the reference age.
+* Expectations: read-out Lat(sex, age) = sd (g1(t) Lu1 + g2(t) Lu2).
+  relatives_cov expected values are averaged over the sampled pairs' ages
+  (moments of g1, g2 over the pairs, per sex cell); expected_relatives(spec,
+  ages =) uses typical generation ages or the ages given. pgs_truth expected
+  at the mean ages of the sampled trios (approximation).
+* Fixed while validating: siblings must share all of S's bases and MZ twins
+  all genetic bases in the relatives' template.
+* Checked: closed forms (tests); 10 replicates x 3000 two-trait ETFD families
+  with every age feature, AM and VT: 84 cells, mean z -0.05, sd 0.97, one
+  |z| = 3.0. Sex and age together (the sex check's settings plus every age
+  feature): 300 cells, 3 with |z| > 3 (largest 3.4), sd(z) 1.18 (10
+  replicates, so t with 9 df: sd about 1.13 expected).
+
 ## GWAS and PGS
 
 * `A_pgs` sets the quality of the study's PGS (its R-squared in generation 0);
@@ -212,7 +310,8 @@ generations.
 * `simulate()` also saves phased haplotypes at all CVs (sample, parents,
   grandparents), true effects, base allele frequencies, the model, and GWAS
   summary statistics from a held-out sample of unrelated people in the target
-  generation (GWAS on the liability, sex covariate; with and without ancestry
+  generation (GWAS on the liability, or on the 0/1 outcome for binary traits;
+  sex covariate; with and without ancestry
   adjustment).
 * `make_pgs()` builds additional PGS: weights = specified (default; rebuilds
   the specified PGS, e.g. on another scale) / direct (specified weights +

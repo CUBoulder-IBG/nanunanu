@@ -279,6 +279,7 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
   weights <- match.arg(weights); scale <- match.arg(scale)
   dir <- .rep_dir(sim, replicate)
   hb <- readRDS(file.path(dir, "haplotypes.rds"))
+  if (!is.null(hb$model)) hb$model <- .upgrade_model(hb$model)   # files written before version 0.3
   if (!isTRUE(hb$packed)) {   # files written by version 0.2.0 or earlier
     for (h in c("Hp", "Hm", "Lp", "Lm")) if (!is.null(hb$people[[h]])) hb$people[[h]] <- pack_haps_cpp(hb$people[[h]])
     hb$packed <- TRUE
@@ -357,7 +358,9 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
   }
 
   # haplotypic scores for everyone saved --------------------------------------
-  Sp <- score_haps_cpp(pe$Hp, W); Sm <- score_haps_cpp(pe$Hm, W)
+  # haplotypic scores, centred at their base-population means
+  hc <- colSums(W * as.vector(hb$freq %*% hb$w))
+  Sp <- sweep(score_haps_cpp(pe$Hp, W), 2, hc); Sm <- sweep(score_haps_cpp(pe$Hm, W), 2, hc)
   out_i <- match(hb$score_ids, pe$id)
   fi <- match(pe$father[out_i], pe$id); mi <- match(pe$mother[out_i], pe$id)
   G2 <- Sp + Sm

@@ -97,7 +97,10 @@ preview <- function(spec, override = NULL, print = TRUE) {
   skip <- c("title", "description", "traits")
   if (k == 1) skip <- c(skip, grep("^correlation", .schema_paths(), value = TRUE))
   fmt <- function(v, p) {
-    if (is.null(v)) return(if (p %in% c("vt$f", "vt$f_paternal", "vt$f_maternal")) "0 (no vertical transmission)" else "(none)")
+    if (is.null(v)) return(if (p %in% c("vt$f", "vt$f_paternal", "vt$f_maternal")) "0 (no vertical transmission)"
+                           else if (grepl("^sex\\$variance_", p)) "same as variance"
+                           else if (grepl("^vt\\$daughters", p)) "same as for sons"
+                           else "(none)")
     if (is.matrix(v) && p %in% c("correlation$A", "correlation$E")) {
       off <- v[upper.tri(v)]
       return(if (all(off == 0)) "0 (uncorrelated)" else paste(round(off, 3), collapse = ", "))
@@ -222,19 +225,27 @@ print.etfd_preview <- function(x, ...) {
   cat("   Main settings at their default values:\n")
   if (length(sr$defaults)) cat(paste0("     ", sr$defaults, "\n"), sep = "") else cat("     (none)\n")
 
-  cat("\n3. Generation-0 (base population) variance decomposition; var(Y) = 1 for every trait\n")
+  cat("\n3. Generation-0 (base population) variance decomposition; var(Y) = 1 for every trait",
+      if (isTRUE(model$sexfx)) " in each sex" else "", "\n", sep = "")
   st <- x$traj$st
-  Sc0 <- st$L %*% x$traj$sigs[[1]] %*% t(st$L)
-  tab <- sapply(seq_len(k), function(j) {
-    v <- sapply(model$types, function(ty) Sc0[st$cidx(ty)[j], st$cidx(ty)[j]])
-    c(v, total = sum(v))
-  })
-  colnames(tab) <- tr
+  dec <- function(L) {
+    Sc0 <- L %*% x$traj$sigs[[1]] %*% t(L)
+    sapply(seq_len(k), function(j) {
+      v <- sapply(model$types, function(ty) Sc0[st$cidx(ty)[j], st$cidx(ty)[j]])
+      c(v, total = sum(v))
+    })
+  }
+  tab <- dec(st$L_m)
+  cn <- tr
+  if (isTRUE(model$sexfx)) { tab <- cbind(tab, dec(st$L_f)); cn <- c(paste0(tr, " (males)"), paste0(tr, " (females)")) }
+  colnames(tab) <- cn
   rownames(tab) <- c(paste0(model$types, ifelse(model$types == "F", " (implied by vt f)",
                                                 ifelse(model$types == "E", " (remainder)", ""))), "total")
   print(round(tab, 4))
+  if (isTRUE(model$sexfx)) .print_sex_effects(model, tr)
+  if (isTRUE(model$agefx)) .print_age_effects(model, tr, st, x$traj$sigs[[length(x$traj$sigs)]])
   if (k > 1) {
-    VY0 <- st$LyS %*% x$traj$sigs[[1]] %*% t(st$LyS)
+    VY0 <- .vy(st, x$traj$sigs[[1]])$avg
     R0 <- stats::cov2cor(VY0); dimnames(R0) <- list(tr, tr)
     cat("   Phenotypic correlations at generation 0:\n"); print(round(R0, 3))
   }
@@ -243,19 +254,23 @@ print.etfd_preview <- function(x, ...) {
   sm <- x$traj$summary
   G <- model$G
   gens <- unique(c(0, 1, 2, 5, 10, G)); gens <- gens[gens <= G]
-  show <- sm[sm$generation %in% gens, c("generation", "trait", "VY", "VA", "VF", "covAF", "h2")]
-  show[, 3:7] <- round(show[, 3:7], 4)
+  sc <- c("generation", "trait", "VY", "VA", "VF", "covAF", "h2", if (isTRUE(model$sexfx)) c("VY_male", "VY_female"))
+  show <- sm[sm$generation %in% gens, sc]
+  show[, -(1:2)] <- round(show[, -(1:2)], 4)
   print(show, row.names = FALSE)
   cat("   VY = trait variance; VA = additive genetic variance; VF = family-environment variance\n",
-      "   (vertical transmission); covAF = covariance of A and F; h2 = VA / VY (heritability).\n", sep = "")
+      "   (vertical transmission); covAF = covariance of A and F; h2 = VA / VY (heritability).\n",
+      if (isTRUE(model$sexfx)) "   With sex differences these are within-sex values averaged over the two sexes.\n", sep = "")
   last <- sm[sm$generation == G, ]; prev <- sm[sm$generation == G - 1, ]
   rel <- max(abs(last$VY - prev$VY) / last$VY)
   if (rel < 0.002) cat(sprintf("   Equilibrium: reached (VY changes by < 0.2%% in the last generation).\n"))
   else cat(sprintf("   NOTE: not yet at equilibrium after %d generations (VY still changing by %.1f%% per generation).\n", G, 100 * rel))
   if (any(model$R != 0)) {
     traj <- x$traj; last_step <- traj$steps[[G]]
-    cat("   Mating (rows male, columns female): target cross-mate correlations\n")
-    print(round(model$R * model$rscale[G], 3))
+    cat(sprintf("   Mating (rows male, columns female): target cross-mate correlations at the final mating%s\n",
+                if (identical(model$hold, "mu")) " (mu held at its generation-0 value, so r changes with the variances)" else ""))
+    Rl <- last_step$Rt %||% (model$R * model$rscale[G]); dimnames(Rl) <- dimnames(model$R)
+    print(round(Rl, 3))
     Mu <- last_step$Mu; dimnames(Mu) <- dimnames(model$R)
     cat("   Copath mu at the final mating (the matrix linking spouses' traits: spousal covariance\n",
         "   = VY x mu x VY; Cloninger 1980; see ?ETFD.PGS):\n", sep = ""); print(round(Mu, 4))
@@ -263,12 +278,11 @@ print.etfd_preview <- function(x, ...) {
   if (k > 1) {
     S0 <- x$traj$sigs[[1]]; SG <- x$traj$sigs[[G + 1]]
     Aof <- function(S) {
-      Sc <- st$L %*% S %*% t(st$L)
       i1 <- st$cidx("Apgs"); i2 <- st$cidx("Alat")
-      Sc[i1, i1] + Sc[i2, i2] + Sc[i1, i2] + Sc[i2, i1]
+      Reduce(`+`, lapply(st$L, function(L) { Sc <- L %*% S %*% t(L); Sc[i1, i1] + Sc[i2, i2] + Sc[i1, i2] + Sc[i2, i1] })) / 2
     }
     r0 <- stats::cov2cor(Aof(S0)); rG <- stats::cov2cor(Aof(SG))
-    rP <- stats::cov2cor(st$LyS %*% SG %*% t(st$LyS))
+    rP <- stats::cov2cor(.vy(st, SG)$avg)
     cat("   Genetic correlation (total A), generation 0 -> ", G, ":\n", sep = "")
     for (i in 1:(k - 1)) for (j in (i + 1):k)
       cat(sprintf("     %s-%s: %.3f -> %.3f   (phenotypic correlation at generation %d: %.3f)\n",
@@ -311,4 +325,43 @@ print.etfd_preview <- function(x, ...) {
     cat(sprintf("   WARNING: this is more than 80%% of this computer's memory (%s). Reduce n_families,\n   the number of CVs (genetics: n_cv_pgs, n_cv_latent), or replicates: cores; see\n   ?ETFD.PGS, section 'Computational efficiency'.\n",
                 .fmt_mb(tm$ram_mb)))
   invisible(x)
+}
+
+# Sex differences, in words, for preview().
+.print_sex_effects <- function(model, tr) {
+  cat("   Sex differences:\n")
+  if (any(model$sexmean != 0))
+    cat(sprintf("     mean (male minus female): %s\n", paste(sprintf("%s %.3f", tr, model$sexmean), collapse = ", ")))
+  for (ty in model$qual)
+    cat(sprintf("     %s: male-female correlation of effects %s\n", c(Alat = "A_latent", S = "S", TW = "TW")[[ty]],
+                paste(sprintf("%s %.3f", tr, model$rmf[[ty]]), collapse = ", ")))
+  if (isTRUE(model$fsex)) cat("     vertical transmission: separate f paths to daughters (vt: daughters)\n")
+}
+
+# Age moderation, for preview(): variance components at several ages in the
+# final generation.
+.print_age_effects <- function(model, tr, st, Sig) {
+  a <- model$age
+  ages <- sort(unique(round(c(a$young, a$typical, a$ref, a$marriage, a$parenting))))
+  cat(sprintf("   Age moderation (reference age %g; half of the change from birth by age %.0f):\n",
+              a$ref, a$tau * log(2)))
+  rot <- unique(.age_rot_key[a$rot])
+  if (length(rot)) for (g in rot)
+    cat(sprintf("     %s: correlation of effects between age %g and age %g: %s\n", g, a$young, a$ref,
+                paste(sprintf("%s %.3f", tr, a$rc[[g]]), collapse = ", ")))
+  i1 <- st$cidx("Apgs"); i2 <- st$cidx("Alat")
+  rows <- list()
+  for (sex in if (isTRUE(model$sexfx)) c("m", "f") else "m") for (t in ages) {
+    L <- st$Lat(sex, t); Sc <- L %*% Sig %*% t(L); VY <- st$Ly %*% Sc %*% t(st$Ly)
+    A <- Sc[i1, i1, drop = FALSE] + Sc[i2, i2, drop = FALSE] + Sc[i1, i2, drop = FALSE] + Sc[i2, i1, drop = FALSE]
+    for (j in seq_along(tr)) rows[[length(rows) + 1]] <- data.frame(
+      sex = if (isTRUE(model$sexfx)) c(m = "male", f = "female")[[sex]] else "", age = t, trait = tr[j],
+      VY = round(VY[j, j], 4), VA = round(A[j, j], 4), h2 = round(A[j, j] / VY[j, j], 4))
+  }
+  tab <- do.call(rbind, rows)
+  if (!isTRUE(model$sexfx)) tab$sex <- NULL
+  cat("     Variance and heritability by age, final generation:\n")
+  print(tab, row.names = FALSE)
+  cat(sprintf("     Mating phenotypes are taken at ages %g (men) and %g (women); parenting phenotypes at %g (fathers)\n     and %g (mothers); family data at each person's age; population files and the GWAS at the reference age.\n",
+              a$marriage[["m"]], a$marriage[["f"]], a$parenting[["m"]], a$parenting[["f"]]))
 }

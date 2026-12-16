@@ -10,11 +10,20 @@
 .env_types <- c("S", "TW", "MZ", "E")
 
 .component_types <- function(strat, extra = character(0))
-  c("Apgs", "Alat", "F", intersect(c("S", "TW", "MZ"), extra), "E", if (strat) "P")
+  c("Apgs", "Alat", intersect(c("D", "AA"), extra), "F", intersect(c("S", "TW", "MZ"), extra), "E", if (strat) "P")
+
+# Components that are new in every person and shared only through relatives'
+# identity by descent (genetic, non-additive) or common rearing (S, TW, MZ):
+# not transmitted from parents. In the expectations they are fresh draws each
+# generation; their covariances between relatives are added from the
+# pedigree (D, AA) or from shared rearing (S, TW, MZ).
+.nonadd_types <- c("D", "AA")
 
 .component_desc <- c(
   Apgs = "additive genetic, CVs the PGS is built from",
   Alat = "additive genetic, latent (untagged) CVs",
+  D = "dominance deviations",
+  AA = "additive-by-additive epistasis",
   F = "familial environment from vertical transmission",
   S = "sibling environment (shared by children raised together)",
   TW = "twin environment (shared by twins)",
@@ -26,7 +35,7 @@
 # (family environment only) is allowed for mating only: as a parenting
 # phenotype it would pass F on with no new input, so VF could never settle.
 .keyword_types <- list(
-  phenotypic = c("Apgs", "Alat", "F", "S", "TW", "MZ", "E", "P"),
+  phenotypic = c("Apgs", "Alat", "D", "AA", "F", "S", "TW", "MZ", "E", "P"),
   genetic = c("Apgs", "Alat"),
   social = c("F", "S"),
   environmental = c("F", "S", "TW", "MZ", "E", "P"))
@@ -34,25 +43,41 @@
 .build_model <- function(spec, log) {
   tr <- spec$traits; k <- length(tr)
   strat <- isTRUE(spec$stratification$enabled)
-  extra <- c("S", "TW", "MZ")[vapply(c("S", "TW", "MZ"), function(v) any(spec$variance[[v]] > 0), logical(1))]
+  # variances for each sex: 'variance', overridden by sex$variance_male /
+  # sex$variance_female
+  vkeys <- c("A_pgs", "A_latent", "S", "TW", "MZ", "D", "AA")
+  vsex <- function(key) stats::setNames(lapply(vkeys, function(v) spec$sex[[key]][[v]] %||% spec$variance[[v]]), vkeys)
+  Vm <- vsex("variance_male"); Vf <- vsex("variance_female")
+  envkeys <- c("S", "TW", "MZ", "D", "AA")
+  extra <- envkeys[vapply(envkeys, function(v) any(Vm[[v]] > 0) || any(Vf[[v]] > 0), logical(1))]
   types <- .component_types(strat, extra)
   cols <- as.vector(outer(tr, types, function(t, ty) paste0(ty, "_", t)))
   C <- length(cols)
   ci <- function(type) (match(type, types) - 1) * k + seq_len(k)
 
-  delta <- sqrt(spec$variance$A_pgs)
-  avec <- sqrt(spec$variance$A_latent)
   Rg <- spec$correlation$A
   Re <- spec$correlation$E
-  # S, TW, MZ: given variances and cross-trait correlations
-  Envx <- list()
-  for (v in extra) {
-    sv <- sqrt(spec$variance[[v]])
-    Envx[[v]] <- .diagm(sv) %*% spec$correlation[[v]] %*% .diagm(sv)
+  # standard deviations of each component's contribution, by sex (E is added
+  # below, as the remainder)
+  sdl <- function(V) c(list(Apgs = sqrt(V$A_pgs), Alat = sqrt(V$A_latent)),
+                       stats::setNames(lapply(envkeys, function(v) sqrt(V[[v]])), envkeys))
+  sx <- list(m = sdl(Vm), f = sdl(Vf))
+  # correlation across traits of each component's basis (unit-variance) values
+  Rb <- c(list(Apgs = Rg, Alat = Rg, E = Re), stats::setNames(lapply(envkeys, function(v) spec$correlation[[v]]), envkeys))
+  # qualitative sex differences: correlation between the male and female
+  # versions of a component (latent genetic effects, sibling and twin
+  # environments)
+  rmf <- list(Alat = spec$sex$correlation_mf$A_latent %||% rep(1, k),
+              S = spec$sex$correlation_mf$S %||% rep(1, k), TW = spec$sex$correlation_mf$TW %||% rep(1, k))
+  qual <- names(rmf)[vapply(names(rmf), function(ty) ty %in% types && any(rmf[[ty]] < 1), logical(1))]
+  if ("Alat" %in% qual && spec$genetics$n_cv_latent == 0) {
+    .err(log, "sex$correlation_mf$A_latent", "needs latent causal variants (genetics: n_cv_latent > 0)"); return(NULL)
   }
-  envsum <- if (length(Envx)) Reduce(`+`, lapply(Envx, diag)) else rep(0, k)
-  VApgs <- .diagm(delta) %*% Rg %*% .diagm(delta)
-  VAlat <- .diagm(avec) %*% Rg %*% .diagm(avec)
+  sexmean <- spec$sex$mean_difference %||% rep(0, k)
+  agem <- .build_age(spec, k, log)
+  if (is.null(agem)) return(NULL)
+  agem$typical <- .typical_ages(spec$ages)
+  gat <- function(ty, t) { g <- .age_g(list(age = agem, k = k), ty, t); list(g1 = as.vector(g$g1), g2 = as.vector(g$g2)) }
   st <- spec$stratification
   dvec <- if (strat) st$env_difference else rep(0, k)
   wpop <- st$proportion_pop1
@@ -91,17 +116,26 @@
     }
     M
   }
-  if (!is.null(vt$f)) { fp <- getf(vt$f, "f"); fm <- fp }
-  else { fp <- getf(vt$f_paternal, "f_paternal"); fm <- getf(vt$f_maternal, "f_maternal") }
+  fpair <- function(v, pre) {
+    if (!is.null(v$f)) { a <- getf(v$f, paste0(pre, "f")); list(a, a) }
+    else list(getf(v$f_paternal, paste0(pre, "f_paternal")), getf(v$f_maternal, paste0(pre, "f_maternal")))
+  }
+  fs <- fpair(vt, ""); fp <- fs[[1]]; fm <- fs[[2]]
   if (is.null(fp) || is.null(fm)) return(NULL)
+  dau <- vt$daughters
+  if (!is.null(dau) && (!is.null(dau$f) || !is.null(dau$f_paternal) || !is.null(dau$f_maternal))) {
+    fd <- fpair(dau, "daughters$"); fpd <- fd[[1]]; fmd <- fd[[2]]
+    if (is.null(fpd) || is.null(fmd)) return(NULL)
+  } else { fpd <- fp; fmd <- fm }
+  fsex <- !identical(fp, fpd) || !identical(fm, fmd)
 
   # a parenting phenotype made only of F gives F no new input each generation:
   # its variance shrinks to zero (or, with implausibly strong paths, grows
   # without limit)
-  if (any(fp != 0) || any(fm != 0)) {
+  if (any(c(fp, fm, fpd, fmd) != 0)) {
     nonF <- setdiff(cols, cols[ci("F")])
     onlyF <- rowSums(abs(Vp[, nonF, drop = FALSE])) == 0
-    used <- colSums(abs(rbind(fp, fm))) > 0
+    used <- colSums(abs(rbind(fp, fm, fpd, fmd))) > 0
     if (any(onlyF & used)) {
       what <- if (spec$vt$parenting == "social") "vt: parenting: social" else
         paste0("the custom parenting phenotype ", paste(rownames(Vp)[onlyF & used], collapse = ", "))
@@ -113,17 +147,49 @@
       return(NULL)
     }
   }
-  dimnames(fp) <- dimnames(fm) <- list(tr, rownames(Vp))
+  dimnames(fp) <- dimnames(fm) <- dimnames(fpd) <- dimnames(fmd) <- list(tr, rownames(Vp))
 
-  # generation-0 variances: VF0 (fixed point) and E (remainder) --------------
-  VF <- matrix(0, k, k); conv <- FALSE
+  # generation-0 variances: VF0 (fixed point) and E (remainder), by sex ------
+  # F is carried as the value a person would have as a son and, when the paths
+  # to daughters differ, as a daughter (kF = k or 2k)
+  kF <- if (fsex) 2 * k else k
+  fown <- function(sex) if (sex == "m" || !fsex) seq_len(k) else k + seq_len(k)
+  sumv <- function(sex, VF) {
+    s <- sx[[sex]]
+    s$Apgs^2 + s$Alat^2 + diag(VF)[fown(sex)] + diag(VP) +
+      Reduce(`+`, lapply(envkeys, function(v) s[[v]]^2))
+  }
+  qmix <- function(ty, sex) {    # cross-trait correlation of the female mixture of two bases
+    if (sex == "m" || !(ty %in% qual)) return(Rb[[ty]])
+    r <- rmf[[ty]]; q <- sqrt(1 - r^2)
+    Rb[[ty]] * (tcrossprod(r) + tcrossprod(q))
+  }
+  # component covariance at generation 0 for one sex at age t (default: the
+  # reference age, at which the variances are given)
+  compcov <- function(sex, VF, t = agem$ref) {
+    s <- sx[[sex]]
+    Ed <- 1 - sumv(sex, VF)
+    s$E <- sqrt(pmax(Ed, 0))
+    gF <- gat("F", t)$g1
+    bl <- list(F = VF[fown(sex), fown(sex), drop = FALSE] * tcrossprod(gF), P = VP)
+    for (ty in c("Apgs", "Alat", "E", extra)) {
+      g <- gat(ty, t)
+      bl[[ty]] <- .diagm(s[[ty]]) %*% (qmix(ty, sex) * (tcrossprod(g$g1) + tcrossprod(g$g2))) %*% .diagm(s[[ty]])
+    }
+    .comp_cov(bl, types, k)
+  }
+  tpar <- if (isTRUE(agem$fx)) agem$parenting else c(m = agem$ref, f = agem$ref)
+  tmar <- if (isTRUE(agem$fx)) agem$marriage else c(m = agem$ref, f = agem$ref)
+  VF <- matrix(0, kF, kF); conv <- FALSE
   for (it in seq_len(5000)) {
-    Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP) + envsum)
-    Es <- sqrt(pmax(Ed, 0))
-    Ecov <- .diagm(Es) %*% Re %*% .diagm(Es)
-    Sig <- .comp_cov(c(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), Envx), types, k)
-    PP <- Vp %*% Sig %*% t(Vp)
-    VFn <- fp %*% PP %*% t(fp) + fm %*% PP %*% t(fm)
+    # parents' parenting phenotypes at their ages at the children's births
+    PPm <- Vp %*% compcov("m", VF, tpar[["m"]]) %*% t(Vp); PPf <- Vp %*% compcov("f", VF, tpar[["f"]]) %*% t(Vp)
+    VFn <- fp %*% PPm %*% t(fp) + fm %*% PPf %*% t(fm)
+    if (fsex) {
+      Vd <- fpd %*% PPm %*% t(fpd) + fmd %*% PPf %*% t(fmd)
+      Csd <- fp %*% PPm %*% t(fpd) + fm %*% PPf %*% t(fmd)
+      VFn <- rbind(cbind(VFn, Csd), cbind(t(Csd), Vd))
+    }
     if (any(!is.finite(VFn)) || max(abs(VFn)) > 1e3) break
     if (max(abs(VFn - VF)) < 1e-13) { VF <- VFn; conv <- TRUE; break }
     VF <- VFn
@@ -132,34 +198,37 @@
     .err(log, "vt", "vertical transmission is too strong: the generation-0 variance of F does not settle (reduce the f paths)")
     return(NULL)
   }
-  Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP) + envsum)
-  for (j in seq_len(k)) {
-    parts <- c(A_pgs = delta[j]^2, A_latent = avec[j]^2, F_implied_by_vt = VF[j, j],
-               S = spec$variance$S[j], TW = spec$variance$TW[j], MZ = spec$variance$MZ[j],
-               population_env = VP[j, j])
-    parts <- parts[parts != 0]
-    desc <- paste(sprintf("%s %.3f", names(parts), parts), collapse = ", ")
-    if (Ed[j] < 0)
-      .err(log, "variance", sprintf("implied var(E) for trait '%s' is %.3f (the other components sum to %.3f: %s). Reduce one or more of them.",
-                                    tr[j], Ed[j], 1 - Ed[j], desc))
-    else if (Ed[j] < 0.01)
-      .warn(log, "variance", sprintf("implied var(E) for trait '%s' is only %.4f; relatives (e.g. MZ twins) will be almost identical", tr[j], Ed[j]))
+  for (sex in c("m", "f")) {
+    Ed <- 1 - sumv(sex, VF)
+    V <- if (sex == "m") Vm else Vf
+    who <- if (sex == "m") "males" else "females"
+    sexlab <- if (.sex_differs(Vm, Vf, fsex)) paste0(" (", who, ")") else ""
+    for (j in seq_len(k)) {
+      parts <- c(A_pgs = V$A_pgs[j], A_latent = V$A_latent[j], F_implied_by_vt = VF[fown(sex)[j], fown(sex)[j]],
+                 S = V$S[j], TW = V$TW[j], MZ = V$MZ[j], D = V$D[j], AA = V$AA[j], population_env = VP[j, j])
+      parts <- parts[parts != 0]
+      desc <- paste(sprintf("%s %.3f", names(parts), parts), collapse = ", ")
+      if (Ed[j] < 0)
+        .err(log, "variance", sprintf("implied var(E) for trait '%s'%s is %.3f (the other components sum to %.3f: %s). Reduce one or more of them.",
+                                      tr[j], sexlab, Ed[j], 1 - Ed[j], desc))
+      else if (Ed[j] < 0.01)
+        .warn(log, "variance", sprintf("implied var(E) for trait '%s'%s is only %.4f; relatives (e.g. MZ twins) will be almost identical", tr[j], sexlab, Ed[j]))
+    }
+    sx[[sex]]$E <- sqrt(pmax(Ed, 0))
   }
   if (.log_has_errors(log)) return(NULL)
-  Ecov <- .diagm(sqrt(Ed)) %*% Re %*% .diagm(sqrt(Ed))
-  Env <- c(Envx, list(E = Ecov))
-  Sig0 <- .comp_cov(c(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), Envx), types, k)
-  dimnames(Sig0) <- list(cols, cols)
+  Sig0m <- compcov("m", VF); Sig0f <- compcov("f", VF)
+  dimnames(Sig0m) <- dimnames(Sig0f) <- list(cols, cols)
 
   # mating feasibility at generation 0
-  Smm <- Wm %*% Sig0 %*% t(Wm)
-  zero <- diag(Smm) < 1e-12
+  Smm_m <- Wm %*% compcov("m", VF, tmar[["m"]]) %*% t(Wm); Smm_f <- Wm %*% compcov("f", VF, tmar[["f"]]) %*% t(Wm)
+  zero <- diag(Smm_m) < 1e-12 | diag(Smm_f) < 1e-12
   if (any(zero & (apply(R != 0, 1, any) | apply(R != 0, 2, any)))) {
     .err(log, "mating", paste0("mating phenotype(s) ", paste(rownames(Wm)[zero], collapse = ", "),
                                " have zero variance (their components are all zero), so they cannot be assorted on"))
     return(NULL)
   }
-  if (any(R != 0) && !.mating_feasible(Smm, R)) {
+  if (any(R != 0) && !.mating_feasible(Smm_m, R, Smm_f)) {
     .err(log, "mating$r", "this cross-mate correlation matrix is impossible given the within-person correlations among the mating phenotypes at generation 0 (the joint male-female correlation matrix is not positive definite)")
     return(NULL)
   }
@@ -167,12 +236,64 @@
   plan <- .pop_plan(spec, log)
   if (is.null(plan)) return(NULL)
 
+  # sex-averaged additive genetic value, used to define the SEM-PGS truth
+  # (whose model has the same paths in both sexes): delta, a and a2 are the
+  # paths from the PGS-CV score, the latent-CV score and the second
+  # (female-only) latent-CV score
+  r <- rmf$Alat
+  gavg <- list(delta = (sx$m$Apgs + sx$f$Apgs) / 2,
+               a = (sx$m$Alat + sx$f$Alat * (if ("Alat" %in% qual) r else 1)) / 2,
+               a2 = if ("Alat" %in% qual) sx$f$Alat * sqrt(1 - r^2) / 2 else rep(0, k))
+  sexfx <- .sex_differs(Vm, Vf, fsex) || length(qual) > 0 || any(sexmean != 0)
+
   structure(list(
     traits = tr, k = k, types = types, cols = cols, C = C, strat = strat,
-    delta = delta, a = avec, Rg = Rg, Re = Re, Ecov = Ecov, Env = Env, VF0 = VF, VP = VP,
-    dvec = dvec, wpop = wpop, Sig0 = Sig0,
-    W = Wm, V = Vp, m = m, p = p, R = R, rscale = rscale, fp = fp, fm = fm,
+    delta = sx$m$Apgs, a = sx$m$Alat, Rg = Rg, Re = Re, sx = sx, Rb = Rb, rmf = rmf, qual = qual,
+    sexmean = sexmean, sexfx = sexfx, gavg = gavg, age = agem, agefx = isTRUE(agem$fx),
+    VF0 = VF, VP = VP, dvec = dvec, wpop = wpop, Sig0 = list(m = Sig0m, f = Sig0f),
+    W = Wm, V = Vp, m = m, p = p, R = R, rscale = rscale, hold = spec$mating$hold %||% "correlation",
+    fp = fp, fm = fm, fpd = fpd, fmd = fmd, fsex = fsex,
     plan = plan, G = G), class = "etfd_model")
+}
+
+# Whether any variance (or the vertical-transmission paths) differ by sex.
+.sex_differs <- function(Vm, Vf, fsex) fsex || !identical(lapply(Vm, unname), lapply(Vf, unname))
+
+# Standard deviation of a component's contribution for each person (n x k),
+# by sex.
+.sexsd <- function(model, male, ty) {
+  n <- length(male); k <- model$k
+  out <- matrix(model$sx$f[[ty]], n, k, byrow = TRUE)
+  if (any(male)) out[male, ] <- matrix(model$sx$m[[ty]], sum(male), k, byrow = TRUE)
+  out
+}
+
+# A component's contribution from its basis value(s): males b1; females, for
+# components with qualitative sex differences, r b1 + sqrt(1 - r^2) b2; both
+# times the sex's standard deviation.
+.readout <- function(model, male, ty, b1, b2 = NULL) {
+  out <- b1
+  if (ty %in% model$qual && !is.null(b2) && any(!male)) {
+    r <- model$rmf[[ty]]; f <- !male
+    out[f, ] <- sweep(b1[f, , drop = FALSE], 2, r, "*") + sweep(b2[f, , drop = FALSE], 2, sqrt(1 - r^2), "*")
+  }
+  out * .sexsd(model, male, ty)
+}
+
+# A person's own family environment from the F values as a son and as a
+# daughter (columns 1..k and k+1..2k when the paths differ by sex).
+.f_own <- function(model, Fb, male) {
+  k <- model$k
+  if (ncol(Fb) == k) return(Fb)
+  out <- Fb[, seq_len(k), drop = FALSE]
+  if (any(!male)) out[!male, ] <- Fb[!male, k + seq_len(k), drop = FALSE]
+  out
+}
+
+# Sex main effect added to Y: +d/2 for males and -d/2 for females.
+.sex_shift <- function(model, male) {
+  if (!any(model$sexmean != 0)) return(0)
+  outer(ifelse(male, 0.5, -0.5), model$sexmean)
 }
 
 # Block-diagonal covariance of components (types in order, k traits each).
@@ -186,10 +307,9 @@
   S
 }
 
-.mating_feasible <- function(Smm, R) {
-  sd <- sqrt(pmax(diag(Smm), 1e-300))
-  Rw <- Smm / tcrossprod(sd)
-  J <- rbind(cbind(Rw, R), cbind(t(R), Rw))
+.mating_feasible <- function(Smm, R, Smm_f = Smm) {
+  cr <- function(S) { sd <- sqrt(pmax(diag(S), 1e-300)); S / tcrossprod(sd) }
+  J <- rbind(cbind(cr(Smm), R), cbind(t(R), cr(Smm_f)))
   .is_pd(J, tol = 1e-8)
 }
 
@@ -261,7 +381,8 @@
     # With design_relatives: core, a family needs only the index couple and
     # sibship, but families must not share grandparents (so they are not
     # related), which uses up the couples of the parents' brothers and sisters.
-    per_family <- if (identical(spec$design_relatives, "extended")) 60 else .core_per_family()
+    per_family <- if (identical(spec$design_relatives, "extended")) 60 else
+      .core_per_family() * (if (identical(spec$design, "adoption")) 1.6 else 1)   # adoption: birth couples too
     need_N <- max(need_N, ceiling(per_family * spec$n_families + 2.5 * spec$gwas$n_heldout))
   }
   expanded <- FALSE
@@ -281,3 +402,23 @@
 
 # people per family per generation needed for design_relatives: core (see .pop_plan)
 .core_per_family <- function() getOption("ETFD.PGS.core_per_family", 8)
+
+# Models saved by versions before 0.3 (no sex differences): add the fields
+# that the expectations now use.
+.upgrade_model <- function(model) {
+  if (!is.null(model$sx)) return(model)
+  k <- model$k
+  sdv <- function(V) if (is.null(V)) rep(0, k) else sqrt(diag(V))
+  s <- list(Apgs = model$delta, Alat = model$a, E = sdv(model$Ecov))
+  for (v in c("S", "TW", "MZ", "D", "AA")) s[[v]] <- sdv(model$Env[[v]])
+  cr <- function(V) if (is.null(V)) diag(k) else { d <- sqrt(diag(V)); d[d == 0] <- 1; V / tcrossprod(d) }
+  model$sx <- list(m = s, f = s)
+  model$Rb <- c(list(Apgs = model$Rg, Alat = model$Rg, E = model$Re %||% cr(model$Ecov)),
+                stats::setNames(lapply(c("S", "TW", "MZ", "D", "AA"), function(v) cr(model$Env[[v]])), c("S", "TW", "MZ", "D", "AA")))
+  model$rmf <- list(Alat = rep(1, k), S = rep(1, k), TW = rep(1, k)); model$qual <- character(0)
+  model$sexmean <- rep(0, k); model$sexfx <- FALSE; model$fsex <- FALSE
+  model$fpd <- model$fp; model$fmd <- model$fm
+  model$gavg <- list(delta = model$delta, a = model$a, a2 = rep(0, k))
+  model$age <- list(fx = FALSE, ref = 40); model$agefx <- FALSE
+  model
+}

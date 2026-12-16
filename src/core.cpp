@@ -81,6 +81,51 @@ NumericMatrix score_haps_cpp(RawMatrix H, NumericMatrix W) {
   return out;
 }
 
+// Dominance deviations: sum over loci of the orthogonal dominance code of the
+// genotype (g = number of '1' alleles, p = base frequency of '1', q = 1 - p):
+// g = 2: -2 q^2; g = 1: 2 p q; g = 0: -2 p^2 (mean 0 and uncorrelated with the
+// additive code under Hardy-Weinberg equilibrium), times the effects W (M x k).
+// [[Rcpp::export]]
+NumericMatrix dom_score_cpp(RawMatrix H1, RawMatrix H2, NumericMatrix W, NumericVector p) {
+  int n = H1.nrow(), M = W.nrow(), k = W.ncol();
+  if (H1.ncol() != nbytes(M)) stop("dom_score_cpp: dimension mismatch");
+  NumericMatrix out(n, k);
+  const Rbyte* a = RAW(H1); const Rbyte* b = RAW(H2);
+  double* o = REAL(out);
+  for (int j = 0; j < M; ++j) {
+    double pj = p[j], qj = 1.0 - pj;
+    double code[3] = {-2.0 * pj * pj, 2.0 * pj * qj, -2.0 * qj * qj};
+    for (int t = 0; t < k; ++t) {
+      double w = W(j, t);
+      if (w == 0.0) continue;
+      double* ot = o + (size_t)t * n;
+      for (int i = 0; i < n; ++i) ot[i] += w * code[get_bit(a, n, i, j) + get_bit(b, n, i, j)];
+    }
+  }
+  return out;
+}
+
+// Additive-by-additive epistasis: sum over pairs (i, j) of loci of the
+// product of their centred allele counts, (g_i - 2 p_i)(g_j - 2 p_j), times
+// the effects W (P x k). pairs: P x 2, 1-based loci.
+// [[Rcpp::export]]
+NumericMatrix aa_score_cpp(RawMatrix H1, RawMatrix H2, IntegerMatrix pairs, NumericMatrix W, NumericVector p) {
+  int n = H1.nrow(), P = pairs.nrow(), k = W.ncol();
+  NumericMatrix out(n, k);
+  const Rbyte* a = RAW(H1); const Rbyte* b = RAW(H2);
+  double* o = REAL(out);
+  for (int r = 0; r < P; ++r) {
+    int l1 = pairs(r, 0) - 1, l2 = pairs(r, 1) - 1;
+    double c1 = 2.0 * p[l1], c2 = 2.0 * p[l2];
+    for (int i = 0; i < n; ++i) {
+      double x = (get_bit(a, n, i, l1) + get_bit(b, n, i, l1) - c1) * (get_bit(a, n, i, l2) + get_bit(b, n, i, l2) - c2);
+      if (x == 0.0) continue;
+      for (int t = 0; t < k; ++t) o[i + (size_t)t * n] += W(r, t) * x;
+    }
+  }
+  return out;
+}
+
 // Free-recombination meiosis: each child receives, independently at each
 // locus, the allele on parental haplotype 1 or 2 with probability 1/2.
 // parent: 1-based row of the transmitting parent in H1/H2. Works on whole

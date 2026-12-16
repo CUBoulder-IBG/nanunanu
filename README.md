@@ -17,9 +17,11 @@ a real genetic map; expected and realized covariances between all kinds of
 relatives; whole-generation output files; and `to_wide()` / `merge_designs()`.
 Runs of 100,000 extended twin families (core relatives, 500 + 500 causal variants)
 need about 8 GB of memory (see
-`?ETFD.PGS`, section "Computational efficiency"). Dominance, epistasis, sex
-and age effects, binary traits, selective placement, presets and plots follow
-in stages 3 and 4. See `DESIGN.md`.
+`?ETFD.PGS`, section "Computational efficiency"). Stage 3 added binary traits
+(liability threshold), constant-mu assortative mating, birth-parent family
+environment and selective placement for adoptions, dominance and
+additive-by-additive epistasis, sex differences (means, scalar and
+qualitative) and age moderation. Presets and plots follow in stage 4. See `DESIGN.md`.
 
 ## Install
 

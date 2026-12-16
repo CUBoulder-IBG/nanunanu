@@ -39,8 +39,11 @@
   po <- function(W) if (Ml) rbind(W, matrix(0, Ml, ncol(W))) else W
   AO <- po(hb$alpha)
   AL <- if (Ml) rbind(matrix(0, Mo, k), hb$alpha_l) else matrix(0, Mo, k)
+  AL2 <- if (!is.null(hb$alpha_l2)) rbind(matrix(0, Mo, k), hb$alpha_l2) else NULL
   PG <- po(Wsc)
-  Wd <- AO %*% .diagm(hb$delta) + AL %*% .diagm(hb$a)     # direct additive genetic value
+  # direct additive genetic value (averaged over the sexes when it differs by sex)
+  Wd <- AO %*% .diagm(hb$delta) + AL %*% .diagm(hb$a)
+  if (!is.null(AL2)) Wd <- Wd + AL2 %*% .diagm(hb$a2)
   B <- function(A, C) .base_cross(A, C, freq, hb$w)
   VP <- B(PG, PG); CDP <- B(Wd, PG)
   dpgs <- ifelse(diag(VP) > 1e-14, diag(CDP) / diag(VP), 0)
@@ -53,7 +56,15 @@
   i0 <- B(WLg, PG) / 2                                    # rows = latent score, cols = PGS
   sdL <- sqrt(pmax(diag(jmat), 1e-300)); sdP <- sqrt(pmax(diag(kmat), 1e-300))
   i0cor <- i0 / tcrossprod(sdL, sdP)
-  G0 <- B(cbind(AO, AL, PG), cbind(AO, AL, PG))
+  # effect sets in the order of the expectations' genetic state (.gset_base):
+  # with qualitative change with age, also the second (age) basis of each
+  z <- matrix(0, nrow(AO), k)
+  lo <- function(A) if (is.null(A)) z else rbind(matrix(0, Mo, k), A)
+  sets <- list(O = AO, L = AL, L2 = lo(hb$alpha_l2), Oa = if (is.null(hb$alpha_a)) z else po(hb$alpha_a),
+               La = lo(hb$alpha_la), L2a = lo(hb$alpha_l2a))
+  nm <- if (!is.null(hb$model)) .gset_base(hb$model) else c("O", "L")
+  Gs <- do.call(cbind, c(sets[nm], list(PG)))
+  G0 <- B(Gs, Gs)
   tr <- hb$traits
   nm <- function(M) { dimnames(M) <- list(tr, tr); M }
   list(delta = stats::setNames(dpgs, tr), a = stats::setNames(apgs, tr), k = nm(kmat), j = nm(jmat),
@@ -70,21 +81,30 @@
   st <- traj$st; k <- st$k; S <- st$S
   Z <- matrix(0, k, S)
   E <- function(b) { M <- Z; M[, st$sidx(b)] <- diag(k); M }
+  ga <- model$gavg %||% list(delta = model$delta, a = model$a, a2 = 0 * model$a)
   lg <- function(h) {   # latent genetic score of one haplotype (h = "p" or "m")
-    .diagm(ifelse(base$a > 0, 1 / base$a, 0)) %*%
-      (.diagm(model$delta) %*% E(paste0("HO", h)) + .diagm(model$a) %*% E(paste0("HL", h)) -
-         .diagm(base$delta) %*% E(paste0("HP", h)))
+    D <- .diagm(ga$delta) %*% E(paste0("HO", h)) + .diagm(ga$a) %*% E(paste0("HL", h))
+    if (paste0("HL2", h) %in% st$blocks) D <- D + .diagm(ga$a2) %*% E(paste0("HL2", h))
+    .diagm(ifelse(base$a > 0, 1 / base$a, 0)) %*% (D - .diagm(base$delta) %*% E(paste0("HP", h)))
   }
   blk <- function(o, f, m) cbind(o, f, m)
+  # within-sex covariances averaged over sons and daughters
+  Q <- 0
+  # with age moderation, traits at the mean ages of the sampled offspring,
+  # fathers and mothers (an approximation to averaging over their ages)
+  ta <- hb$trio_ages %||% c(o = model$age$ref, f = model$age$ref, m = model$age$ref)
+  ly <- function(sex, t) if (isTRUE(model$agefx)) st$LySat(sex, t) else st$LyS[[sex]]
+  for (sex in c("m", "f")) {
   Bl <- list(
-    Yo = blk(st$LyS, Z, Z), Yf = blk(Z, st$LyS, Z), Ym = blk(Z, Z, st$LyS),
-    Fo = blk(E("F"), Z, Z),
+    Yo = blk(ly(sex, ta[["o"]]), Z, Z), Yf = blk(Z, ly("m", ta[["f"]]), Z), Ym = blk(Z, Z, ly("f", ta[["m"]])),
+    Fo = blk(E(if (sex == "f" && st$fsex) "Fd" else "F"), Z, Z),
     Tp = blk(E("HPp"), Z, Z), Tm = blk(E("HPm"), Z, Z),
     NTp = blk(-E("HPp"), E("HPp") + E("HPm"), Z), NTm = blk(-E("HPm"), Z, E("HPp") + E("HPm")),
     LTp = blk(lg("p"), Z, Z), LTm = blk(lg("m"), Z, Z),
     LNTp = blk(-lg("p"), lg("p") + lg("m"), Z), LNTm = blk(-lg("m"), Z, lg("p") + lg("m")))
   Bm <- do.call(rbind, Bl)
-  Q <- Bm %*% traj$trio_joint %*% t(Bm)
+  Q <- Q + Bm %*% traj$trio_joint %*% t(Bm) / 2
+  }
   nm <- unlist(lapply(names(Bl), function(n) paste0(n, "_", model$traits)))
   dimnames(Q) <- list(nm, nm)
   sempgs_params(Q, model$traits)
@@ -111,14 +131,18 @@
     P <- sc(pe[[H]], Wsc)
     D <- sc(pe[[H]], hb$alpha) %*% .diagm(hb$delta)
     if (hasL) D <- D + sc(pe[[L]], hb$alpha_l) %*% .diagm(hb$a)
+    if (hasL && !is.null(hb$alpha_l2)) D <- D + sc(pe[[L]], hb$alpha_l2) %*% .diagm(hb$a2)
     Lg <- (D - P %*% .diagm(base$delta)) %*% .diagm(ifelse(base$a > 0, 1 / base$a, 0))
     list(P = P, L = Lg)
   }
   hp <- hap("Hp", "Lp"); hm <- hap("Hm", "Lm")
   GP <- hp$P + hm$P; GL <- hp$L + hm$L
   Y <- function(ids) as.matrix(d[match(ids, d$ID), paste0("Y_", tr), drop = FALSE])
+  # offspring traits centred within sex (sex differences in means removed)
+  Yo <- as.matrix(kids[, paste0("Y_", tr), drop = FALSE])
+  for (s in unique(kids$male)) { i <- kids$male == s; Yo[i, ] <- sweep(Yo[i, , drop = FALSE], 2, colMeans(Yo[i, , drop = FALSE])) }
   vars <- list(
-    Yo = as.matrix(kids[, paste0("Y_", tr), drop = FALSE]),
+    Yo = Yo,
     Yf = Y(kids$Father_ID), Ym = Y(kids$Mother_ID),
     Fo = as.matrix(kids[, paste0("F_", tr), drop = FALSE]),
     Tp = hp$P[ti, , drop = FALSE], Tm = hm$P[ti, , drop = FALSE],
@@ -185,4 +209,15 @@
   out <- do.call(rbind, rows)
   attr(out, "r_k") <- base$r_k; attr(out, "r_j") <- base$r_j
   out
+}
+
+# Mean ages of the sampled offspring (non-adopted index people with both
+# parents in the data) and of their fathers and mothers.
+.trio_ages <- function(d) {
+  d <- as.data.frame(d)
+  if (is.null(d$age)) return(NULL)
+  ad <- if (is.null(d$adopted)) rep(0, nrow(d)) else d$adopted
+  k <- which(d$role == "index" & ad == 0)
+  fa <- match(d$Father_ID[k], d$ID); mo <- match(d$Mother_ID[k], d$ID)
+  c(o = mean(d$age[k]), f = mean(d$age[fa], na.rm = TRUE), m = mean(d$age[mo], na.rm = TRUE))
 }

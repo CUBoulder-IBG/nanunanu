@@ -277,7 +277,7 @@ NumericMatrix ibd_pairs_cpp(IntegerVector family, NumericVector ids, IntegerVect
                             List map_mb, List map_cm_male, List map_cm_female,
                             NumericVector len_male, NumericVector len_female,
                             NumericVector nu_male, NumericVector p_male, NumericVector nu_female, NumericVector p_female,
-                            int nthreads = 1) {
+                            int nthreads, IntegerVector loci_chrom, NumericVector loci_mb, IntegerMatrix aa_pairs) {
   int n = ids.size(), nc = map_mb.size(), np = pairs.nrow();
   std::vector<const double*> mb(nc), cmm(nc), cmf(nc);
   std::vector<int> npt(nc);
@@ -288,8 +288,11 @@ NumericMatrix ibd_pairs_cpp(IntegerVector family, NumericVector ids, IntegerVect
     mb[c] = REAL(a); cmm[c] = REAL(b); cmf[c] = REAL(d); npt[c] = a.size();
     genome += a[a.size() - 1];
   }
-  NumericMatrix out(np, 4);
+  int nl = loci_chrom.size(), naa = aa_pairs.nrow();
+  bool do_aa = nl > 0 && naa > 0;
+  NumericMatrix out(np, do_aa ? 5 : 4);
   double* po = REAL(out);
+  const int* lchr = INTEGER(loci_chrom); const double* lmb = REAL(loci_mb); const int* aap = INTEGER(aa_pairs);
   const int* fam_v = INTEGER(family); const double* id_v = REAL(ids);
   const int* fa_v = INTEGER(father); const int* mo_v = INTEGER(mother); const int* cl_v = INTEGER(clone_of);
   const int* pr = INTEGER(pairs);
@@ -360,6 +363,31 @@ NumericMatrix ibd_pairs_cpp(IntegerVector family, NumericVector ids, IntegerVect
         }
         po[q] = z[0] / genome; po[q + np] = z[1] / genome; po[q + 2 * (size_t)np] = z[2] / genome;
         po[q + 3 * (size_t)np] = po[q + 2 * (size_t)np] + 0.5 * po[q + np];
+        if (do_aa) {
+          // additive IBD sharing (0, 1/2, 1) at each locus, then the mean
+          // over epistatic pairs of loci of the product: the realized
+          // additive-by-additive relationship
+          std::vector<double> sh(nl);
+          size_t k4[4] = {0, 0, 0, 0}; int cur = -1;
+          for (int l = 0; l < nl; ++l) {
+            int c = lchr[l];
+            if (c != cur) { cur = c; k4[0] = k4[1] = k4[2] = k4[3] = 0; }
+            const std::vector< std::pair<double, int> >* H[4] = {&hp[a][c], &hm[a][c], &hp[b][c], &hm[b][c]};
+            int lb[4];
+            for (int h = 0; h < 4; ++h) {
+              while (k4[h] + 1 < H[h]->size() && (*H[h])[k4[h]].first < lmb[l]) ++k4[h];
+              lb[h] = (*H[h])[k4[h]].second;
+            }
+            int st;
+            if ((lb[0] == lb[2] && lb[1] == lb[3]) || (lb[0] == lb[3] && lb[1] == lb[2])) st = 2;
+            else if (lb[0] == lb[2] || lb[0] == lb[3] || lb[1] == lb[2] || lb[1] == lb[3]) st = 1;
+            else st = 0;
+            sh[l] = 0.5 * st;
+          }
+          double acc = 0.0;
+          for (int r = 0; r < naa; ++r) acc += sh[aap[r]] * sh[aap[r + naa]];
+          po[q + 4 * (size_t)np] = acc / naa;
+        }
       }
     }
   };

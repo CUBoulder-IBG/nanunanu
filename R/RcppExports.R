@@ -17,6 +17,14 @@ score_haps_cpp <- function(H, W) {
     .Call(`_ETFD_PGS_score_haps_cpp`, H, W)
 }
 
+dom_score_cpp <- function(H1, H2, W, p) {
+    .Call(`_ETFD_PGS_dom_score_cpp`, H1, H2, W, p)
+}
+
+aa_score_cpp <- function(H1, H2, pairs, W, p) {
+    .Call(`_ETFD_PGS_aa_score_cpp`, H1, H2, pairs, W, p)
+}
+
 meiosis_free_cpp <- function(H1, H2, parent) {
     .Call(`_ETFD_PGS_meiosis_free_cpp`, H1, H2, parent)
 }
@@ -37,8 +45,8 @@ meiosis_apply_cpp <- function(H1, H2, parent, gam, cv_chrom, cv_cM, nthreads = 1
     .Call(`_ETFD_PGS_meiosis_apply_cpp`, H1, H2, parent, gam, cv_chrom, cv_cM, nthreads)
 }
 
-ibd_pairs_cpp <- function(family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads = 1L) {
-    .Call(`_ETFD_PGS_ibd_pairs_cpp`, family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads)
+ibd_pairs_cpp <- function(family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads, loci_chrom, loci_mb, aa_pairs) {
+    .Call(`_ETFD_PGS_ibd_pairs_cpp`, family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female, nu_male, p_male, nu_female, p_female, nthreads, loci_chrom, loci_mb, aa_pairs)
 }
 
 relative_pairs_cpp <- function(family, father, mother, clone_of) {

@@ -4,7 +4,7 @@
 \alias{expected_relatives}
 \title{Expected covariances between relatives, without simulating}
 \usage{
-expected_relatives(spec)
+expected_relatives(spec, ages = NULL)
 }
 \arguments{
 \item{spec}{The path of a YAML settings file, or a specification returned by
@@ -12,11 +12,33 @@ expected_relatives(spec)
 same for every design: it includes twins, the extended relatives and the
 adoption relationships (adoptive parents and siblings, birth parents,
 biological siblings reared apart).}
+
+\item{ages}{Only matters with age moderation (section \code{age}): the
+ages at which the relatives are compared. \code{NULL} (the default) uses
+the typical age of each generation from the \code{ages} settings (the
+index generation at \code{ages: index_generation: mean}, each generation
+before it older by the mean age of parents at a birth, the index children
+younger by the same). One number puts everyone at that age; a vector
+named by generation (\code{"-2"}, \code{"-1"}, \code{"0"}, \code{"1"})
+sets the ages of those generations. In \code{relatives_cov.csv} the
+expected values are instead averaged over the actual ages of the pairs in
+the sample.}
 }
 \value{
-A data frame with columns \code{relationship}, \code{trait1},
-  \code{trait2} and \code{expected_cov} (the covariance of
-  \code{trait1} in the first relative with \code{trait2} in the second).
+A data frame with columns \code{relationship}, \code{sex1},
+  \code{sex2}, \code{trait1},
+  \code{trait2}, \code{expected_cov} (the covariance of \code{trait1} in
+  the first relative with \code{trait2} in the second) and
+  \code{expected_cor} (the same as a correlation, which for a binary trait
+  is the correlation of the liabilities).
+  \code{sex1} and \code{sex2} are "any" for rows that pool the sexes
+  (the average, over the possible sexes of the two relatives, of the
+  covariance within sex combinations, that is after removing sex
+  differences in means). With sex differences in the settings (section
+  \code{sex}, or \code{vt: daughters}), rows for each combination of the
+  first and the second relative's sex follow ("male", "female"); for
+  interchangeable relatives such as DZ twins, the opposite-sex row lists the
+  male first.
   Rows named "variance (generation g)" give the trait (co)variances in the
   grandparents' (-2), parents' (-1), index (0) and index children's (1)
   generations.

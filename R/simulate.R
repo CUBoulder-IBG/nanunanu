@@ -62,7 +62,14 @@
 #'   environment F comes from the adoptive (rearing) parents and the sibling
 #'   environment S is shared with the adoptive siblings; the genome comes from
 #'   the birth parents, who are sampled too (in \code{core} as well), with
-#'   the adoptee's biological siblings.
+#'   the adoptee's biological siblings. Two settings (section
+#'   \code{adoption}) refine this: \code{birth_parent_F}, the proportion of
+#'   the adoptee's family environment that comes from the birth parents (for
+#'   example prenatal or early influences; default 0), and
+#'   \code{selective_placement}, the correlation between the birth couple's
+#'   and the adoptive couple's placement index (the sum of both parents'
+#'   traits, weighted by \code{placement_weights}; default 0, random
+#'   placement). Both are included in the expected covariances.
 #' }
 #' Every person has a \code{role} (index, father, mother, grandfather,
 #' grandmother, aunt_uncle, aunt_uncle_spouse, cousin, index_spouse,
@@ -96,6 +103,20 @@
 #' sample, with the same rows for every design. Use \code{\link{to_wide}}
 #' for a one-row-per-family table, as most twin-family software needs; its
 #' columns are also the same for every design.
+#'
+#' \strong{Sex differences.} The \code{sex} section adds a mean difference
+#' between males and females, different variances of any component in each
+#' sex (scalar differences), and partly different latent genetic effects or
+#' sibling and twin environments in the two sexes (qualitative differences);
+#' \code{vt: daughters} gives different vertical-transmission paths to
+#' daughters. Expected values include all of them; see "Sex differences" in
+#' \code{\link{ETFD.PGS-package}}.
+#'
+#' \strong{Age moderation.} The \code{age} section lets components change
+#' with age, in size (\code{variance_ratio_young}) or in which genes and
+#' environments act (\code{correlation_young}); the family data then hold
+#' each person's traits at their age, and spouses are matched on their traits
+#' at marriage. See "Age moderation" in \code{\link{ETFD.PGS-package}}.
 #'
 #' \strong{Whole generations.} \code{output: generations_back: k} writes
 #' the whole population of the index generation and of the k generations
@@ -277,6 +298,12 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   ctx$kseed <- as.numeric(sample.int(.Machine$integer.max, 1))  # key for map-based meiosis
   eff <- .make_effects(spec, model)
   gen <- .make_gen0(spec, model, eff, ctx, plan$sizes[1])
+  # binary traits: liability thresholds giving the requested prevalence in the
+  # index generation (expected liability SD of that generation; mean 0)
+  model$threshold <- .binary_thresholds(spec, model, gen)
+  # spouse correlation targets for the matings of generations 0..G (fixed in
+  # advance from the expected trajectory when mating: hold: mu)
+  model$Rseq <- .mating_targets(model)
   # whole-generation files (output: base_population, generations_back)
   gb <- spec$output$generations_back; fmt <- spec$output$format
   pgs_cfac <- sqrt(diag(.score_cov_base(eff$obs$alpha, eff$obs$freq, eff$w)))
@@ -288,7 +315,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   cm <- if (model$strat) spec$stratification$cross_mating else 0
   keep_ggp <- spec$design %in% .ext_designs && identical(spec$design_relatives, "extended")
   for (g in seq_len(G)) {
-    Rt <- model$R * model$rscale[g]
+    Rt <- model$Rseq[[g]]
     mt <- .mate(gen, model, Rt, cm)
     summ[[length(summ) + 1]] <- .mating_summary(gen, mt, g - 1, Rt)
     if (gb > 0 && G - (g - 1) <= gb)
@@ -326,12 +353,16 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
                               length(smp$heldout_rows), spec$gwas$n_heldout))
     data <- .family_table(spec, model, par, tgt, smp)
     data$age <- .assign_ages(as.data.frame(data), spec$ages)
+    data <- data.table::as.data.table(.apply_ages(data, model))   # traits at each person's age
     data.table::setcolorder(data, c(names(data)[seq_len(match("generation", names(data)))], "age"))
     gw <- .gwas(tgt, smp$heldout_rows, model, eff)
     hb <- .hap_bundle(gp, par, tgt, smp, eff, model)
-    relatives <- .relatives_table(model, data)
+    hb$trio_ages <- .trio_ages(data)
+    data <- .add_binary(data, model)
+    relatives <- .relatives_table(model, data, spec$adoption)
     if (gb > 0) gen_files <- c(gen_files, wgen(tgt, 0L, NULL, "generation_0"))
   }
+  if (!is.null(model$threshold)) logl <- c(logl, .binary_log(model, tgt, data))
 
   .memtrace("after sampling")
   # the specified PGS and its true SEM-PGS parameters --------------------------
@@ -377,13 +408,81 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   d <- data.table::data.table(ID = gen$id, Father_ID = gen$father, Mother_ID = gen$mother, Spouse_ID = sp,
                               generation = rel, male = gen$male)
   if (model$strat) { d$pop <- gen$pop; d$ancestry_pop1 <- gen$anc }
-  Sp <- sweep(score_haps_cpp(gen$Hop, eff$obs$alpha), 2, cfac, "/")
-  Sm <- sweep(score_haps_cpp(gen$Hom, eff$obs$alpha), 2, cfac, "/")
+  hc <- eff$obs$center / 2      # base-population mean of a haplotype's score
+  Sp <- sweep(sweep(score_haps_cpp(gen$Hop, eff$obs$alpha), 2, hc), 2, cfac, "/")
+  Sm <- sweep(sweep(score_haps_cpp(gen$Hom, eff$obs$alpha), 2, hc), 2, cfac, "/")
   tr <- model$traits
   pg <- cbind(Sp + Sm, Sp, Sm)
   colnames(pg) <- c(paste0("dPGS_", tr), paste0("PGS_Tp_", tr), paste0("PGS_Tm_", tr))
   d <- cbind(d, gen$Y, gen$comp, gen$MP, gen$PP, pg)
+  d <- .add_binary(d, model)
   .write_table(d, path_noext, fmt)
+}
+
+.mating_targets <- function(model) {
+  G <- model$G
+  if (!identical(model$hold, "mu")) {
+    rs <- model$rscale
+    return(lapply(0:G, function(t) model$R * rs[min(t + 1, length(rs))]))
+  }
+  traj <- .expected_trajectory(model, generations = G + 1)
+  lapply(traj$steps, function(s) s$Rt)
+}
+
+# Binary traits ---------------------------------------------------------------
+# Each binary trait is the liability Y above a threshold. The threshold is
+# fixed in advance from the expected variance of Y in the index generation,
+# (the mean liability is 0: genetic values are centred at base allele
+# frequencies, and environments, including the population environment P with
+# stratification, have mean 0) so that the expected prevalence there is the one requested; the same
+# threshold applies to every generation (whose prevalence may differ if the
+# variance changes over generations).
+.binary_thresholds <- function(spec, model, gen0) {
+  K <- unlist(spec$binary$prevalence); K <- rep_len(K, model$k)
+  if (!any(K > 0)) return(NULL)
+  traj <- attr(spec, "trajectory") %||% .expected_trajectory(model)
+  Sig <- traj$sigs[[length(traj$sigs)]]
+  vy <- .vy(traj$st, Sig)
+  # genetic values are centred and environments have mean 0; the sex main
+  # effect puts the male mean at +d/2 and the female mean at -d/2. The
+  # threshold gives the requested prevalence over both sexes together.
+  d <- model$sexmean %||% rep(0, model$k)
+  t <- vapply(seq_len(model$k), function(j) {
+    if (K[j] <= 0) return(NA_real_)
+    sm <- sqrt(vy$m[j, j]); sf <- sqrt(vy$f[j, j])
+    if (d[j] == 0 && abs(sm - sf) < 1e-12) return(sm * stats::qnorm(1 - K[j]))
+    g <- function(x) 0.5 * stats::pnorm((x - d[j] / 2) / sm, lower.tail = FALSE) +
+      0.5 * stats::pnorm((x + d[j] / 2) / sf, lower.tail = FALSE) - K[j]
+    stats::uniroot(g, c(-20, 20), tol = 1e-10)$root
+  }, numeric(1))
+  stats::setNames(t, model$traits)
+}
+
+# Add B_<trait> (0/1) after Y_<trait> for binary traits.
+.add_binary <- function(d, model) {
+  th <- model$threshold
+  if (is.null(th)) return(d)
+  d <- data.table::as.data.table(d)
+  for (tr in names(th)[!is.na(th)]) {
+    y <- paste0("Y_", tr); b <- paste0("B_", tr)
+    if (!y %in% names(d)) next
+    d[, (b) := as.integer(get(y) > th[[tr]])]
+    data.table::setcolorder(d, append(setdiff(names(d), b), b, after = match(y, setdiff(names(d), b))))
+  }
+  d
+}
+
+.binary_log <- function(model, tgt, data) {
+  th <- model$threshold; out <- character(0)
+  for (j in which(!is.na(th))) {
+    tr <- model$traits[j]
+    out <- c(out, sprintf("binary trait %s: threshold %.4f on the liability; prevalence %.4f in the index generation (population), %.4f in the sampled data",
+                          tr, th[[j]], mean(tgt$Y[, j] > th[[j]]), mean(data[[paste0("B_", tr)]], na.rm = TRUE)))
+    if (isTRUE(model$sexfx))
+      out <- c(out, sprintf("  prevalence of %s in the index generation: males %.4f, females %.4f",
+                            tr, mean(tgt$Y[tgt$male == 1, j] > th[[j]]), mean(tgt$Y[tgt$male == 0, j] > th[[j]])))
+  }
+  out
 }
 
 # Nuclear-family sample (stage 1 design) --------------------------------------
@@ -413,8 +512,10 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
                     Mother_ID = gen$mother[rows], Spouse_ID = spouse, role = role,
                     generation = generation, male = gen$male[rows])
     if (model$strat) { d$pop <- gen$pop[rows]; d$ancestry_pop1 <- gen$anc[rows] }
-    cbind(d, gen$Y[rows, , drop = FALSE], gen$comp[rows, , drop = FALSE],
-          gen$MP[rows, , drop = FALSE], gen$PP[rows, , drop = FALSE])
+    x <- cbind(d, gen$Y[rows, , drop = FALSE], gen$comp[rows, , drop = FALSE],
+               gen$MP[rows, , drop = FALSE], gen$PP[rows, , drop = FALSE])
+    a2 <- .a2_cols(gen, rows, model)
+    if (is.null(a2)) x else cbind(x, a2)
   }
   spouse_p <- c(rbind(par$id[smp$fam_couples$f], par$id[smp$fam_couples$m]))
   dp <- row_tab(par, pr, rep(c("father", "mother"), nf), rep(seq_len(nf), each = 2), -1L, spouse_p)
@@ -431,6 +532,9 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
 .gwas <- function(tgt, rows, model, eff) {
   M <- eff$obs$M; n <- length(rows)
   Y <- tgt$Y[rows, , drop = FALSE]
+  # binary traits: the GWAS is of the 0/1 outcome (linear regression), as in a
+  # population GWAS of a disease
+  if (!is.null(model$threshold)) for (j in which(!is.na(model$threshold))) Y[, j] <- as.numeric(Y[, j] > model$threshold[[j]])
   Z1 <- cbind(1, tgt$male[rows])
   Z2 <- if (model$strat) cbind(Z1, tgt$anc[rows]) else NULL
   resid <- function(A, Z) A - Z %*% solve(crossprod(Z), crossprod(Z, A))
@@ -510,8 +614,11 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   list(people = people, calib_ids = calib_ids, calib_Y = calib_Y, score_ids = score_ids,
        freq = eff$obs$freq, w = eff$w, alpha = eff$obs$alpha, traits = model$traits,
        freq_l = if (hasL) eff$lat$freq, alpha_l = if (hasL) eff$lat$alpha,
+       alpha_l2 = if (hasL) eff$lat$alpha2,
+       alpha_a = eff$obs$alpha_a, alpha_la = if (hasL) eff$lat$alpha_a, alpha_l2a = if (hasL) eff$lat$alpha2_a,
        pos = eff$obs$pos, pos_l = if (hasL) eff$lat$pos,
-       delta = model$delta, a = model$a, model = model, strat = model$strat,
+       # sex-averaged paths (equal to the specified paths without sex differences)
+       delta = model$gavg$delta, a = model$gavg$a, a2 = model$gavg$a2, model = model, strat = model$strat,
        packed = TRUE)   # haplotypes bit-packed (see src/core.cpp)
 }
 

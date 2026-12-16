@@ -25,12 +25,73 @@
     # rescale so the pooled base-population variance of each score is exactly 1
     V <- .score_cov_base(alpha, freq, w)
     alpha <- alpha %*% .diagm(1 / sqrt(pmax(diag(V), 1e-300)))
-    list(M = M, maf = maf, freq = freq, alpha = alpha, pos = .place_cvs(M))
+    # mean genetic value at base allele frequencies (pooled over populations):
+    # subtracted so that genetic values have mean 0 in the base population
+    pbar <- as.vector(freq %*% w)
+    list(M = M, maf = maf, freq = freq, alpha = alpha, pos = .place_cvs(M),
+         center = colSums(alpha * 2 * pbar))
+  }
+  # dominance and additive-by-additive epistasis (only when they have
+  # variance; drawn after the additive effects so as not to change them).
+  # Their total variance is shared between the two sets of CVs in proportion
+  # to the number of CVs; D at every CV, AA at as many random pairs of CVs
+  # (within a set) as the set has CVs.
+  nonadd <- function(set, share) {
+    if (set$M == 0) return(set)
+    pbar <- as.vector(set$freq %*% w)
+    draw <- function(M, R) {
+      B <- matrix(stats::rnorm(M * k), M, k)
+      if (M >= k) B <- B %*% .msqrt_inv(crossprod(B) / M) %*% .msqrt(R)
+      B
+    }
+    scale_to <- function(Wt, v) {   # per-trait variance sum(W^2 v) set to share (a unit-variance
+      cur <- colSums(Wt^2 * v)       # basis in total; the contribution is it times the sex's SD)
+      Wt %*% .diagm(ifelse(cur > 0, sqrt(share / cur), 0))
+    }
+    if ("D" %in% model$types) {
+      vD <- 4 * pbar^2 * (1 - pbar)^2
+      set$dom <- scale_to(draw(set$M, model$Rb$D), vD)
+      set$pbar <- pbar
+    }
+    if ("AA" %in% model$types && set$M >= 2) {
+      pr <- t(replicate(set$M, sort(sample.int(set$M, 2))))
+      vAA <- (2 * pbar[pr[, 1]] * (1 - pbar[pr[, 1]])) * (2 * pbar[pr[, 2]] * (1 - pbar[pr[, 2]]))
+      set$aa_pairs <- matrix(as.integer(pr), ncol = 2)
+      set$aa <- scale_to(draw(set$M, model$Rb$AA), vAA)
+      set$pbar <- pbar
+    }
+    set
   }
   obs <- one_set(g$n_cv_pgs)
   lat <- one_set(g$n_cv_latent)
+  if (any(c("D", "AA") %in% model$types)) {
+    Mt <- obs$M + lat$M
+    obs <- nonadd(obs, obs$M / Mt); lat <- nonadd(lat, lat$M / Mt)
+  }
+  # qualitative sex differences in latent genetic effects: a second,
+  # independent set of effects at the latent CVs (females' latent genetic
+  # value mixes the two; see .readout)
+  extra_effects <- function(set) {   # another independent set of effects at the same CVs
+    B <- matrix(stats::rnorm(set$M * k), set$M, k)
+    if (set$M >= k) B <- B %*% .msqrt_inv(crossprod(B) / set$M) %*% .msqrt(model$Rg)
+    a2 <- B / sqrt(set$M * .locus_var(set$freq, w))
+    a2 <- a2 %*% .diagm(1 / sqrt(pmax(diag(.score_cov_base(a2, set$freq, w)), 1e-300)))
+    list(alpha = a2, center = colSums(a2 * 2 * as.vector(set$freq %*% w)))
+  }
+  if ("Alat" %in% model$qual && lat$M > 0) {
+    x <- extra_effects(lat); lat$alpha2 <- x$alpha; lat$center2 <- x$center
+  }
+  # qualitative change with age: a second (age) basis of effects for every
+  # set (sets of the age basis: obs$alpha_a, lat$alpha_a, lat$alpha2_a)
+  if (.age_rot(model, "Apgs")) {
+    if (obs$M > 0) { x <- extra_effects(obs); obs$alpha_a <- x$alpha; obs$center_a <- x$center }
+    if (lat$M > 0) { x <- extra_effects(lat); lat$alpha_a <- x$alpha; lat$center_a <- x$center }
+    if (!is.null(lat$alpha2)) { x <- extra_effects(lat); lat$alpha2_a <- x$alpha; lat$center2_a <- x$center }
+  }
   list(obs = obs, lat = lat, w = w, npop = npop)
 }
+
+.cov2cor0 <- function(V) { d <- sqrt(diag(V)); d[d == 0] <- 1; V / tcrossprod(d) }
 
 # Pooled (mixture) genotype variance per locus at base frequencies.
 .locus_var <- function(freq, w) {
@@ -56,41 +117,101 @@
 # Generations ---------------------------------------------------------------
 .new_ids <- function(ctx, n) { ids <- ctx$next_id + seq_len(n); ctx$next_id <- ctx$next_id + n; ids }
 
-# Envd: named list of draws for the environmental types present (E, and S, TW,
-# MZ when used), each n x k.
-.assemble <- function(gen, model, eff, Fmat, Envd, P) {
+# Fb: family environment (n x k, or n x 2k: as a son and as a daughter when
+# the paths differ by sex). Envb: named list of unit-variance basis draws of the
+# environmental types present (E, and S, TW, MZ when used; S2 and TW2 for
+# qualitative sex differences; Sa, S2a and Ea for qualitative change with
+# age), each n x k. The bases of F, S, TW and MZ are kept (bF, bS, ...)
+# because co-twins and adoptive siblings share them.
+#
+# gen$comp holds the components at the reference age; for components that
+# change qualitatively with age, gen$a2_<type> holds the part of the second
+# (age) basis (see R/age.R), from which the components at any age follow.
+.assemble <- function(gen, model, eff, Fb, Envb, P) {
   n <- gen$n; k <- model$k
+  male <- gen$male == 1
   comp <- matrix(0, n, model$C, dimnames = list(NULL, model$cols))
   ci <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
+  score <- function(alpha, center, Hp, Hm) sweep(score_haps_cpp(Hp, alpha) + score_haps_cpp(Hm, alpha), 2, center)
+  a2 <- list()
   if (eff$obs$M > 0) {
-    AO <- score_haps_cpp(gen$Hop, eff$obs$alpha) + score_haps_cpp(gen$Hom, eff$obs$alpha)
-    comp[, ci("Apgs")] <- AO %*% .diagm(model$delta)
+    comp[, ci("Apgs")] <- .readout(model, male, "Apgs", score(eff$obs$alpha, eff$obs$center, gen$Hop, gen$Hom))
+    if (!is.null(eff$obs$alpha_a))
+      a2$Apgs <- .readout(model, male, "Apgs", score(eff$obs$alpha_a, eff$obs$center_a, gen$Hop, gen$Hom))
   }
   if (eff$lat$M > 0) {
-    AL <- score_haps_cpp(gen$Hlp, eff$lat$alpha) + score_haps_cpp(gen$Hlm, eff$lat$alpha)
-    comp[, ci("Alat")] <- AL %*% .diagm(model$a)
+    sc <- function(a, c) if (is.null(a)) NULL else score(a, c, gen$Hlp, gen$Hlm)
+    comp[, ci("Alat")] <- .readout(model, male, "Alat", sc(eff$lat$alpha, eff$lat$center), sc(eff$lat$alpha2, eff$lat$center2))
+    if (!is.null(eff$lat$alpha_a))
+      a2$Alat <- .readout(model, male, "Alat", sc(eff$lat$alpha_a, eff$lat$center_a), sc(eff$lat$alpha2_a, eff$lat$center2_a))
   }
-  comp[, ci("F")] <- Fmat
-  for (ty in names(Envd)) comp[, ci(ty)] <- Envd[[ty]]
+  # dominance and AA epistasis, from the genotypes
+  nonadd <- function(set, Hp, Hm) {
+    out <- matrix(0, n, k); outaa <- matrix(0, n, k)
+    if (!is.null(set$dom)) out <- dom_score_cpp(Hp, Hm, set$dom, set$pbar)
+    if (!is.null(set$aa)) outaa <- aa_score_cpp(Hp, Hm, set$aa_pairs, set$aa, set$pbar)
+    list(D = out, AA = outaa)
+  }
+  if (any(c("D", "AA") %in% model$types)) {
+    na <- nonadd(eff$obs, gen$Hop, gen$Hom)
+    if (eff$lat$M > 0) { nl <- nonadd(eff$lat, gen$Hlp, gen$Hlm); na$D <- na$D + nl$D; na$AA <- na$AA + nl$AA }
+    if ("D" %in% model$types) comp[, ci("D")] <- .readout(model, male, "D", na$D)
+    if ("AA" %in% model$types) comp[, ci("AA")] <- .readout(model, male, "AA", na$AA)
+  }
+  comp[, ci("F")] <- .f_own(model, Fb, male)
+  gen$bF <- Fb
+  for (ty in intersect(.env_types, model$types)) {
+    b2 <- Envb[[paste0(ty, "2")]]
+    comp[, ci(ty)] <- .readout(model, male, ty, Envb[[ty]], b2)
+    if (!is.null(Envb[[paste0(ty, "a")]])) a2[[ty]] <- .readout(model, male, ty, Envb[[paste0(ty, "a")]], Envb[[paste0(ty, "2a")]])
+    if (ty != "E") for (b in c("", "2", "a", "2a")) if (!is.null(Envb[[paste0(ty, b)]])) gen[[paste0("b", ty, b)]] <- Envb[[paste0(ty, b)]]
+  }
   if (model$strat) comp[, ci("P")] <- P
-  Y <- matrix(0, n, k)
+  gen$comp <- comp
+  for (ty in names(a2)) gen[[paste0("a2_", ty)]] <- a2[[ty]]
+  .finish_person(gen, model)
+}
+
+# Y (sum of the components at the reference age plus the sex main effect),
+# and the mating and parenting phenotypes (at the marriage ages and the
+# parents' ages at their children's births) from gen$comp (for all rows, or
+# the given rows).
+.finish_person <- function(gen, model, rows = NULL) {
+  k <- model$k
+  ci <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
+  sel <- function(x) if (is.null(rows)) x else x[rows, , drop = FALSE]
+  comp <- sel(gen$comp)
+  male <- (if (is.null(rows)) gen$male else gen$male[rows]) == 1
+  Y <- matrix(0, nrow(comp), k)
   for (ty in model$types) Y <- Y + comp[, ci(ty), drop = FALSE]
+  Y <- Y + .sex_shift(model, male)
   colnames(Y) <- paste0("Y_", model$traits)
-  gen$comp <- comp; gen$Y <- Y
-  gen$MP <- comp %*% t(model$W); colnames(gen$MP) <- paste0("MP_", rownames(model$W))
-  gen$PP <- comp %*% t(model$V); colnames(gen$PP) <- paste0("PP_", rownames(model$V))
+  if (isTRUE(model$agefx)) {
+    A2 <- list(); for (ty in model$age$rot) if (!is.null(gen[[paste0("a2_", ty)]])) A2[[ty]] <- sel(gen[[paste0("a2_", ty)]])
+    MP <- .comp_at(model, comp, A2, .age_by_sex(model, male, "marriage")) %*% t(model$W)
+    PP <- .comp_at(model, comp, A2, .age_by_sex(model, male, "parenting")) %*% t(model$V)
+  } else { MP <- comp %*% t(model$W); PP <- comp %*% t(model$V) }
+  colnames(MP) <- paste0("MP_", rownames(model$W)); colnames(PP) <- paste0("PP_", rownames(model$V))
+  if (is.null(rows)) { gen$Y <- Y; gen$MP <- MP; gen$PP <- PP }
+  else { gen$Y[rows, ] <- Y; gen$MP[rows, ] <- MP; gen$PP[rows, ] <- PP }
   gen
 }
 
-# Environmental draws for n new people. With 'counts' (children per couple, in
-# birth order), S is drawn once per couple and shared by its children.
+# Unit-variance basis draws of the environmental components for n new
+# people. With 'counts' (children per couple, in birth order), S (and S2) are
+# drawn once per couple and shared by its children.
 .draw_env <- function(model, n, counts = NULL) {
   out <- list()
-  for (ty in intersect(.env_types, model$types)) {
-    if (ty == "S" && !is.null(counts)) {
-      s <- .rmvn(sum(counts > 0), model$Env$S)
-      out$S <- s[rep(seq_len(nrow(s)), counts[counts > 0]), , drop = FALSE]
-    } else out[[ty]] <- .rmvn(n, model$Env[[ty]])
+  tys <- intersect(.env_types, model$types)
+  q <- intersect(c("S", "TW"), intersect(model$qual, tys))
+  ag <- Filter(function(ty) .age_rot(model, ty), intersect(c("S", "E"), tys))
+  tys <- c(tys, paste0(q, rep("2", length(q))), paste0(ag, rep("a", length(ag))), paste0(intersect(ag, q), rep("2a", length(intersect(ag, q)))))
+  for (ty in tys) {
+    R <- model$Rb[[sub("2?a?$", "", ty)]]
+    if (ty %in% c("S", "S2", "Sa", "S2a") && !is.null(counts)) {
+      s <- .rmvn(sum(counts > 0), R)
+      out[[ty]] <- s[rep(seq_len(nrow(s)), counts[counts > 0]), , drop = FALSE]
+    } else out[[ty]] <- .rmvn(n, R)
   }
   out
 }
@@ -116,8 +237,8 @@
     gen$Hlp <- draw_haps_cpp(n, eff$lat$freq, pop)
     gen$Hlm <- draw_haps_cpp(n, eff$lat$freq, pop)
   }
-  Fm <- .rmvn(n, model$VF0)
-  .assemble(gen, model, eff, Fm, .draw_env(model, n), .pop_env(model, anc))
+  Fb <- .rmvn(n, model$VF0)
+  .assemble(gen, model, eff, Fb, .draw_env(model, n), .pop_env(model, anc))
 }
 
 # Assortative mating ---------------------------------------------------------
@@ -254,9 +375,17 @@
     child$Hlp <- .transmit_set(par$Hlp, par$Hlm, fr, gf, 1, eff$lat$pos)
     child$Hlm <- .transmit_set(par$Hlp, par$Hlm, mr, gm, 0, eff$lat$pos)
   }
-  Fm <- par$PP[fr, , drop = FALSE] %*% t(model$fp) + par$PP[mr, , drop = FALSE] %*% t(model$fm)
-  child <- .assemble(child, model, eff, Fm, .draw_env(model, n, cnt), .pop_env(model, anc))
+  Fb <- .f_from_parents(model, par$PP[fr, , drop = FALSE], par$PP[mr, , drop = FALSE])
+  child <- .assemble(child, model, eff, Fb, .draw_env(model, n, cnt), .pop_env(model, anc))
   list(child = child, counts = cnt)
+}
+
+# A child's family environment from the father's and the mother's parenting
+# phenotypes: as a son and, when the paths differ by sex, as a daughter.
+.f_from_parents <- function(model, PPf, PPm) {
+  Fs <- PPf %*% t(model$fp) + PPm %*% t(model$fm)
+  if (!isTRUE(model$fsex)) return(Fs)
+  cbind(Fs, PPf %*% t(model$fpd) + PPm %*% t(model$fmd))
 }
 
 # Generation summaries --------------------------------------------------------

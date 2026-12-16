@@ -142,3 +142,26 @@ test_that("crossover interference narrows the spread of sibling pihat without ch
   expect_lt(sd(i[, "pihat"]), 0.96 * sd(h[, "pihat"]))
   expect_gt(sd(i[, "pihat"]), 0.034); expect_lt(sd(i[, "pihat"]), 0.046)
 })
+
+test_that("adoption: birth-parent F and selective placement", {
+  base <- c("traits: [a]", "design: adoption", "variance: {A_pgs: [0.2], A_latent: [0.3]}",
+            "mating: {r: 0.2}", "vt: {f: 0.2}")
+  ex <- function(extra) { e <- expected_relatives(write_spec(c(base, extra))); e <- setNames(e$expected_cov, e$relationship); e }
+  e0 <- ex("adoption: {birth_parent_F: 0, selective_placement: 0}")
+  e1 <- ex("adoption: {birth_parent_F: 1, selective_placement: 0}")
+  e2 <- ex("adoption: {birth_parent_F: 0, selective_placement: 0.5}")
+  # all F from the birth parents and no placement: adoptive parents and adoptee are unrelated
+  expect_equal(unname(e1["adoptive father-adoptee"]), 0, tolerance = 1e-12)
+  expect_gt(e1["birth father-adoptee"], e0["birth father-adoptee"])
+  # placement adds resemblance between adoptive parents and adoptee
+  expect_gt(e2["adoptive father-adoptee"], e0["adoptive father-adoptee"])
+  # the simulation hits the placement correlation
+  dir <- file.path(tempdir(), "etfd_test_place")
+  f <- write_spec(c(base, "n_families: 800", "seed: 2", "adoption: {selective_placement: 0.5}",
+                    "population: {size: 6000, generations: 4}", "genetics: {n_cv_pgs: 100, n_cv_latent: 100}",
+                    "gwas: {n_heldout: 1000}", sprintf("output: {directory: '%s', overwrite: true, pihat: false}", dir)))
+  simulate(f, quiet = TRUE)
+  d <- data.table::fread(file.path(dir, "data.csv")); ad <- d[adopted == 1]
+  s <- function(a, b) d$Y_a[match(a, d$ID)] + d$Y_a[match(b, d$ID)]
+  expect_equal(cor(s(ad$Rearing_Father_ID, ad$Rearing_Mother_ID), s(ad$Father_ID, ad$Mother_ID)), 0.5, tolerance = 0.08)
+})

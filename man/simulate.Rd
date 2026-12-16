@@ -120,7 +120,14 @@ spouses, cousins, and the spouses' parents and siblings.
   environment F comes from the adoptive (rearing) parents and the sibling
   environment S is shared with the adoptive siblings; the genome comes from
   the birth parents, who are sampled too (in \code{core} as well), with
-  the adoptee's biological siblings.
+  the adoptee's biological siblings. Two settings (section
+  \code{adoption}) refine this: \code{birth_parent_F}, the proportion of
+  the adoptee's family environment that comes from the birth parents (for
+  example prenatal or early influences; default 0), and
+  \code{selective_placement}, the correlation between the birth couple's
+  and the adoptive couple's placement index (the sum of both parents'
+  traits, weighted by \code{placement_weights}; default 0, random
+  placement). Both are included in the expected covariances.
 }
 Every person has a \code{role} (index, father, mother, grandfather,
 grandmother, aunt_uncle, aunt_uncle_spouse, cousin, index_spouse,
@@ -154,6 +161,20 @@ expected covariance between each kind of relative (see
 sample, with the same rows for every design. Use \code{\link{to_wide}}
 for a one-row-per-family table, as most twin-family software needs; its
 columns are also the same for every design.
+
+\strong{Sex differences.} The \code{sex} section adds a mean difference
+between males and females, different variances of any component in each
+sex (scalar differences), and partly different latent genetic effects or
+sibling and twin environments in the two sexes (qualitative differences);
+\code{vt: daughters} gives different vertical-transmission paths to
+daughters. Expected values include all of them; see "Sex differences" in
+\code{\link{ETFD.PGS-package}}.
+
+\strong{Age moderation.} The \code{age} section lets components change
+with age, in size (\code{variance_ratio_young}) or in which genes and
+environments act (\code{correlation_young}); the family data then hold
+each person's traits at their age, and spouses are matched on their traits
+at marriage. See "Age moderation" in \code{\link{ETFD.PGS-package}}.
 
 \strong{Whole generations.} \code{output: generations_back: k} writes
 the whole population of the index generation and of the k generations

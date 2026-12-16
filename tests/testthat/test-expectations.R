@@ -7,7 +7,7 @@ test_that("univariate AM equilibrium matches the classical fixed point", {
                     "population: {generations: 150}"))
   tr <- expected_trajectory(f)
   st <- tr$st; S <- tr$sigs[[151]]
-  expect_equal(as.numeric(st$LyS %*% S %*% t(st$LyS)), VY, tolerance = 1e-10)
+  expect_equal(as.numeric(st$LyS_m %*% S %*% t(st$LyS_m)), VY, tolerance = 1e-10)
   expect_equal(S[st$sidx("HOp"), st$sidx("HOm")], g, tolerance = 1e-10)
 })
 
@@ -50,7 +50,8 @@ test_that("the general recursion equals the multivariate SEM-PGS recursion", {
     "mating: {r: [[0.25, 0.15], [0.05, 0.30]]}", "vt: {f: [[0.1, 0.05], [0.15, 0.2]]}",
     sprintf("population: {generations: %d}", gens)))
   model <- attr(read_spec(f), "model")
-  model$Ecov <- cove; model$Env$E <- cove   # the reference adds F on top of var(Y) = 1
+  # the reference adds F on top of var(Y) = 1
+  model$sx$m$E <- model$sx$f$E <- sqrt(diag(cove)); model$Rb$E <- stats::cov2cor(cove)
   st <- ETFD.PGS:::.state_setup(model)
   S0 <- st$Sig0; S0[st$sidx("F"), st$sidx("F")] <- 0
   traj <- ETFD.PGS:::.expected_trajectory(model, generations = gens - 1, Sig_init = S0)
@@ -62,4 +63,19 @@ test_that("the general recursion equals the multivariate SEM-PGS recursion", {
   expect_equal(unname(P$gc), unname(gc), tolerance = 1e-9)
   expect_equal(unname(P$mu), unname(mu), tolerance = 1e-9)
   expect_equal(unname(P$thetaT - P$thetaNT), unname(2 * dl %*% kk), tolerance = 1e-9)
+})
+
+test_that("mating: hold: mu keeps the copath at its generation-0 value", {
+  f <- write_spec(c("traits: [a]", "variance: {A_pgs: [0.3], A_latent: [0.3]}", "mating: {r: 0.3, hold: mu}",
+                    "vt: {f: 0.15}", "population: {generations: 8}"))
+  tr <- expected_trajectory(f)
+  mus <- vapply(tr$steps, function(s) s$Mu[1, 1], numeric(1))
+  expect_equal(mus, rep(mus[1], length(mus)), tolerance = 1e-10)
+  rts <- vapply(tr$steps, function(s) s$Rt[1, 1], numeric(1))
+  expect_equal(rts[1], 0.3)
+  expect_true(all(diff(rts) > 0))
+  f2 <- write_spec(c("traits: [a]", "variance: {A_pgs: [0.3], A_latent: [0.3]}", "mating: {r: 0.3}",
+                     "vt: {f: 0.15}", "population: {generations: 8}"))
+  rts2 <- vapply(expected_trajectory(f2)$steps, function(s) s$Rt[1, 1], numeric(1))
+  expect_equal(rts2, rep(0.3, 8))
 })
