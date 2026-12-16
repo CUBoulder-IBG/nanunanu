@@ -272,8 +272,8 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   cr <- unlist(smp$child_rows)
   nkid <- lengths(smp$child_rows)
   row_tab <- function(gen, rows, role, famid, generation, spouse) {
-    d <- data.frame(Famid = famid, ID = gen$id[rows], Father.ID = gen$father[rows],
-                    Mother.ID = gen$mother[rows], Spouse.ID = spouse, role = role,
+    d <- data.frame(Famid = famid, ID = gen$id[rows], Father_ID = gen$father[rows],
+                    Mother_ID = gen$mother[rows], Spouse_ID = spouse, role = role,
                     generation = generation, male = gen$male[rows])
     if (model$strat) { d$pop <- gen$pop[rows]; d$ancestry_pop1 <- gen$anc[rows] }
     cbind(d, gen$Y[rows, , drop = FALSE], gen$comp[rows, , drop = FALSE],
@@ -285,7 +285,7 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   d <- rbind(dp, dc)
   d <- d[order(d$Famid, match(d$role, c("father", "mother", "offspring"))), ]
   rownames(d) <- NULL
-  # note: parents' Father.ID/Mother.ID refer to grandparents, who are not rows
+  # note: parents' Father_ID/Mother_ID refer to grandparents, who are not rows
   # in this design but whose haplotypes are saved for make_pgs()
   data.table::as.data.table(d)
 }

@@ -39,8 +39,8 @@ test_that("a small simulation runs end to end and is internally consistent", {
   expect_equal(sum(gs[statistic == "related_remaining"]$value), 0)
   # spouses are never siblings
   par <- d[role != "offspring"]
-  fa <- par[role == "father"]; mo <- par[role == "mother"][match(fa$Spouse.ID, par[role == "mother"]$ID)]
-  expect_false(any(fa$Father.ID == mo$Father.ID))
+  fa <- par[role == "father"]; mo <- par[role == "mother"][match(fa$Spouse_ID, par[role == "mother"]$ID)]
+  expect_false(any(fa$Father_ID == mo$Father_ID))
 })
 
 test_that("make_pgs hits the target R2 and the haplotypic scores add up", {
@@ -52,7 +52,7 @@ test_that("make_pgs hits the target R2 and the haplotypic scores add up", {
   expect_equal(cor(kids$dPGS_pop_a, kids$Y_a)^2, 0.03, tolerance = 1e-6)
   expect_equal(kids$dPGS_pop_b, kids$PGS_Tp_pop_b + kids$PGS_Tm_pop_b, tolerance = 1e-10)
   # father's genotype score = his transmitted + non-transmitted haplotypic scores
-  fa <- d[match(kids$Father.ID, d$ID)]
+  fa <- d[match(kids$Father_ID, d$ID)]
   expect_equal(fa$dPGS_pop_a, kids$PGS_Tp_pop_a + kids$PGS_NTp_pop_a, tolerance = 1e-10)
   pt <- make_pgs(dir, weights = "specified", write = FALSE)
   expect_equal(unname(diag(pt$info$k)), c(0.5, 0.5), tolerance = 1e-10)

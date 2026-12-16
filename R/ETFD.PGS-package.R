@@ -241,7 +241,7 @@
 #'     parenting (\code{PP_}) phenotypes, and the specified PGS: \code{dPGS_},
 #'     \code{PGS_Tp_}, \code{PGS_Tm_}, \code{PGS_NTp_} and \code{PGS_NTm_}
 #'     for each trait (scaled so dPGS has variance 1 in generation 0). The
-#'     parents' \code{Father.ID} and \code{Mother.ID} point to the
+#'     parents' \code{Father_ID} and \code{Mother_ID} point to the
 #'     grandparents, who are not rows in this design but whose genomes are kept
 #'     so the parents' haplotypic PGS can be computed.}
 #'   \item{\code{pgs_truth.csv}}{The true SEM-PGS parameters (see above) for

@@ -97,7 +97,7 @@
   tr <- hb$traits; k <- length(tr)
   kids <- d[d$role == "offspring", ]
   ti <- match(kids$ID, hb$target$id)
-  pf <- match(kids$Father.ID, hb$parents$id); pm <- match(kids$Mother.ID, hb$parents$id)
+  pf <- match(kids$Father_ID, hb$parents$id); pm <- match(kids$Mother_ID, hb$parents$id)
   ok <- !is.na(ti) & !is.na(pf) & !is.na(pm)
   kids <- kids[ok, ]; ti <- ti[ok]; pf <- pf[ok]; pm <- pm[ok]
   sc <- function(H, W) score_haps_cpp(H, W)
@@ -116,7 +116,7 @@
   Y <- function(rows) as.matrix(d[match(rows, d$ID), paste0("Y_", tr), drop = FALSE])
   vars <- list(
     Yo = as.matrix(kids[, paste0("Y_", tr), drop = FALSE]),
-    Yf = Y(kids$Father.ID), Ym = Y(kids$Mother.ID),
+    Yf = Y(kids$Father_ID), Ym = Y(kids$Mother_ID),
     Fo = as.matrix(kids[, paste0("F_", tr), drop = FALSE]),
     Tp = tp$P[ti, , drop = FALSE], Tm = tm$P[ti, , drop = FALSE],
     NTp = gpar$P[pf, , drop = FALSE] - tp$P[ti, , drop = FALSE],
