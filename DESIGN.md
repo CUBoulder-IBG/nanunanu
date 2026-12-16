@@ -66,6 +66,9 @@ generations.
   latent), standardized so each CV contributes equally in expectation.
   D: separate dominance draws at the same CVs. AA: random pairs of CVs, number
   of pairs = total number of CVs.
+* Genetic map: deCODE 2019 sex-specific map (Halldorsson et al. 2019, GRCh38),
+  as thinned in the R package ibdsim2 (GPL-3), bundled as
+  inst/extdata/genetic_map_decode2019.rds (13,496 points).
 * Free recombination during evolution; real 22-chromosome map in the pedigree
   generations (CVs carried on the transmitted segments), which also gives
   genome-wide pihat. (Approved: linkage in the last few generations changes
@@ -120,7 +123,21 @@ generations.
 * Same long-format schema for all designs; `to_wide()` caps each relative
   class (default 4 index-generation offspring), choosing kept members at random
   and reporting drops.
-* Optional pihat pairs within the sample (pedigree IBD on the genetic map).
+* Optional pihat for pairs of genetic relatives within each extended family
+  only (no unrelated pairs, spouses or in-laws): one long file with ID1, ID2,
+  relationship, expected (pedigree) relatedness and realized pihat from IBD
+  segments on the genetic map.
+* Decisions (Dec 2026): one extra generation simulated for the index
+  generation's children (GWAS sample stays in the index generation); every
+  design includes all relative types (twins only change one sibship; twin
+  pairs are created in sampled families, 50% MZ); S, TW and MZ environments
+  exist for everyone in every generation and are shared only by the relevant
+  relatives (S: children raised together incl. adoptees, and half-siblings if
+  added; TW: MZ and DZ twins; MZ: extra for MZ twins), each entered as a
+  proportion of generation-0 variance; age defaults: parents measured at mean
+  45, age at birth mean 28 (mothers) / 30 (fathers); Cascade check by
+  deriving relatives' covariances from the package recursion and
+  spot-checking against Keller et al. (2009).
 
 ## GWAS and PGS
 
@@ -182,7 +199,19 @@ design-specific checks. Items the algebra cannot project are labelled.
    S/MZ/TW, pihat, to_wide, merge_designs; validated against Cascade. Review.
 3. D, AA, sex effects, age moderation, thresholds, selective placement,
    birth/rearing F, constant-mu option; one feature at a time with tests.
-4. plot_sim(), 10+ presets (incl. ISG 2027 workshop), vignettes, README.
+4. plot_sim(), presets, vignettes, README. Presets agreed (Dec 2026), each with
+   a title and a descriptive paragraph:
+   available after stage 1: classical baseline (random mating, no VT);
+   univariate SEM-PGS (Balbona et al. 2021); genetic nurture only; AM only;
+   social homogamy vs phenotypic AM; strong AM with a modest PGS; cross-trait
+   AM without pleiotropy (Border et al. 2022); bivariate multivariate SEM-PGS
+   (Lyu et al. 2026); population stratification; admixture; not at
+   equilibrium (AM starting late);
+   after stages 2-3: classical twin design under AM and VT; extended
+   twin-family (Cascade) design; ETFD data with measured pihats and PGS;
+   adoption with selective placement; sex limitation and age moderation;
+   dominance/epistasis; binary disease trait.
+   The workshop dataset is decided after the package is complete.
 
 ## Expectation engine (stage 1 implementation note)
 
