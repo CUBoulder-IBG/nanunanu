@@ -323,8 +323,10 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
   Mo <- nrow(Wb)
 
   # target-generation calibration data ------------------------------------------
-  Xt <- dosage_cpp(hb$target$Hp, hb$target$Hm, seq_len(nrow(hb$target$Hp)), seq_len(Mo))
-  Yt <- hb$target_Y
+  pe <- hb$people
+  ci <- match(hb$calib_ids, pe$id)
+  Xt <- dosage_cpp(pe$Hp, pe$Hm, ci, seq_len(Mo))
+  Yt <- hb$calib_Y
   r2fun <- function(w, j) { s <- Xt %*% w; if (stats::sd(s) == 0) return(0); stats::cor(s, Yt[, j])^2 }
 
   W <- Wb; noise_scale <- rep(0, k); r2max <- vapply(seq_len(k), function(j) r2fun(Wb[, j], j), numeric(1))
@@ -350,37 +352,29 @@ make_pgs <- function(sim, weights = c("specified", "population", "direct"), r2 =
   }
 
   # haplotypic scores for everyone saved --------------------------------------
-  sc <- function(H) score_haps_cpp(H, W)
-  grp <- list(target = hb$target, parents = hb$parents, grandparents = hb$grandparents)
-  for (nm in names(grp)) { if (is.null(grp[[nm]])) next; grp[[nm]]$Sp <- sc(grp[[nm]]$Hp); grp[[nm]]$Sm <- sc(grp[[nm]]$Hm) }
-  nt <- function(person, pargrp) {
-    fi <- match(person$father, pargrp$id); mi <- match(person$mother, pargrp$id)
-    Gp <- pargrp$Sp + pargrp$Sm
-    list(NTp = Gp[fi, , drop = FALSE] - person$Sp, NTm = Gp[mi, , drop = FALSE] - person$Sm)
-  }
-  ntt <- nt(grp$target, grp$parents)
-  ntp <- if (!is.null(grp$grandparents)) nt(grp$parents, grp$grandparents) else
-    list(NTp = matrix(NA, length(grp$parents$id), k), NTm = matrix(NA, length(grp$parents$id), k))
+  Sp <- score_haps_cpp(pe$Hp, W); Sm <- score_haps_cpp(pe$Hm, W)
+  out_i <- match(hb$score_ids, pe$id)
+  fi <- match(pe$father[out_i], pe$id); mi <- match(pe$mother[out_i], pe$id)
+  G2 <- Sp + Sm
+  NTp <- G2[fi, , drop = FALSE] - Sp[out_i, , drop = FALSE]
+  NTm <- G2[mi, , drop = FALSE] - Sm[out_i, , drop = FALSE]
 
   # scaling -------------------------------------------------------------------
   Vb <- .score_cov_base(W, hb$freq, hb$w)
-  dt <- grp$target$Sp + grp$target$Sm
+  dt <- G2[ci, , drop = FALSE]
   cfac <- switch(scale, base = sqrt(diag(Vb)), current_full = apply(dt, 2, stats::sd))
   kmat <- 0.5 * Vb / tcrossprod(cfac); dimnames(kmat) <- list(tr, tr)
   scl <- function(M) sweep(M, 2, cfac, "/")
 
   lab <- if (nzchar(label)) paste0("_", label) else ""
-  build <- function(g, ntl) {
-    out <- data.frame(ID = g$id)
-    pieces <- list(dPGS = scl(g$Sp + g$Sm), PGS_Tp = scl(g$Sp), PGS_Tm = scl(g$Sm),
-                   PGS_NTp = scl(ntl$NTp), PGS_NTm = scl(ntl$NTm))
-    for (pn in names(pieces)) {
-      M <- pieces[[pn]]; colnames(M) <- paste0(pn, lab, "_", tr)
-      out <- cbind(out, M)
-    }
-    out
+  pieces <- list(dPGS = scl(G2[out_i, , drop = FALSE]), PGS_Tp = scl(Sp[out_i, , drop = FALSE]),
+                 PGS_Tm = scl(Sm[out_i, , drop = FALSE]), PGS_NTp = scl(NTp), PGS_NTm = scl(NTm))
+  scores <- data.frame(ID = hb$score_ids)
+  for (pn in names(pieces)) {
+    M <- pieces[[pn]]; colnames(M) <- paste0(pn, lab, "_", tr)
+    scores <- cbind(scores, M)
   }
-  scores <- data.table::as.data.table(rbind(build(grp$parents, ntp), build(grp$target, ntt)))
+  scores <- data.table::as.data.table(scores)
 
   # true SEM-PGS values for this PGS ------------------------------------------
   Wsc <- sweep(W, 2, cfac, "/")

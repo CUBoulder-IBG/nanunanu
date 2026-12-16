@@ -107,7 +107,7 @@ generations.
   related through the enlarged sibships are third cousins) so the target
   generation can supply both the sampled families and the held-out GWAS sample.
 
-## Designs (stage 2)
+## Designs (stage 2, implemented)
 
 * Target generation = index generation (twins + siblings in ETFD; index
   siblings in EFD; adoptees + adoptive siblings in adoption).
@@ -134,10 +134,34 @@ generations.
   exist for everyone in every generation and are shared only by the relevant
   relatives (S: children raised together incl. adoptees, and half-siblings if
   added; TW: MZ and DZ twins; MZ: extra for MZ twins), each entered as a
-  proportion of generation-0 variance; age defaults: parents measured at mean
-  45, age at birth mean 28 (mothers) / 30 (fathers); Cascade check by
-  deriving relatives' covariances from the package recursion and
-  spot-checking against Keller et al. (2009).
+  proportion of generation-0 variance; age defaults: age at birth mean 28
+  (mothers) / 30 (fathers), SD 5; Cascade check by deriving relatives'
+  covariances from the package recursion and spot-checking against Keller
+  et al. (2009).
+* As implemented (stage 2):
+  - Ages are anchored on the index sibship (nuclear: mean 16, SD 3; extended
+    designs: mean 40, SD 10, so most index people have children) and spread
+    outwards through parent, spouse and child links; no deaths are modelled.
+    Index children, cousins, spouses' siblings and biological siblings whose
+    age comes out negative were not yet born and are left out (logged).
+  - Index couples are chosen so that families' blood cores (grandparents,
+    parents and their sibships, index sibship) never overlap; non-core
+    relatives (aunts' and uncles' spouses, cousins, index spouses and their
+    families, index children) who already belong to another family are left
+    out (about 1% of relatives; logged), so every person appears once.
+  - Assortative mating with sampled twins: the extra co-twins are "tagged" and
+    paired with untagged people so the population's spousal correlation is
+    unchanged.
+  - Meiosis in the last two generations uses the deCODE 2019 sex-specific map
+    (Halldorsson et al., 2019) with Haldane's map function; crossovers are
+    keyed by seed, child and parent sex, so IBD segments are recomputed
+    without storing them. pihat means match pedigree expectations; their SDs
+    are slightly larger than in real data (no crossover interference).
+  - `relatives_cov.csv`: expected covariance for each relative type from a
+    template family built with the package recursion plus copath links
+    (`expected_relatives()`), beside the realized covariance. Agrees exactly
+    (to 1e-15) with the Cascade algebra of Keller et al. (2009, Appendix A)
+    for one trait at equilibrium (unit test).
 
 ## GWAS and PGS
 

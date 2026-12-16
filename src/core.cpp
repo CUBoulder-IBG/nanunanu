@@ -83,7 +83,9 @@ NumericMatrix dosage_cpp(RawMatrix H1, RawMatrix H2, IntegerVector rows, Integer
 // Zm, Zf: n x m standardized mating phenotypes of males and females.
 // perm:   0-based female row paired with male i (initial pairing).
 // Rt:     m x m target cross-mate correlation (rows male, columns female).
-// relM, relF: n x 5 integer matrices (father, FF, FM, MF, MM IDs; 0 = unknown).
+// relM, relF: n x 5 integer matrices (father, FF, FM, MF, MM IDs; 0 = unknown),
+// optionally with a 6th column of tags: two people with the same non-zero tag
+// may not pair (used to keep sampled families from marrying into each other).
 // The objective is || sum_i zm_i zf_perm(i)' - n Rt ||_F^2. Random pairs of
 // couples swap partners when this lowers the objective and creates no
 // sibling or first-cousin pair. Related couples in the initial pairing are
@@ -93,10 +95,11 @@ NumericMatrix dosage_cpp(RawMatrix H1, RawMatrix H2, IntegerVector rows, Integer
 static inline bool related_pair(const IntegerMatrix& relM, int i, const IntegerMatrix& relF, int f) {
   int fa = relM(i, 0), fb = relF(f, 0);
   if (fa != 0 && fa == fb) return true;
-  for (int a = 1; a < 5; ++a) {
+  int nc = relM.ncol();  // columns 1..4: grandparents; any further columns: shared tags
+  for (int a = 1; a < nc; ++a) {
     int ga = relM(i, a);
     if (ga == 0) continue;
-    for (int b = 1; b < 5; ++b) if (ga == relF(f, b)) return true;
+    for (int b = 1; b < nc; ++b) if (ga == relF(f, b)) return true;
   }
   return false;
 }

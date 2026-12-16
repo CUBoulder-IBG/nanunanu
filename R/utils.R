@@ -76,3 +76,6 @@
 
 # Lets data.table syntax work in code evaluated in this namespace (and its tests).
 .datatable.aware <- TRUE
+
+# data.table column names used with non-standard evaluation
+utils::globalVariables(c("col", ".slot", "variable", "source", "Famid", "ID_source"))

@@ -8,8 +8,8 @@
 # offspring haplotypes are the mean of the parent's two haplotypes plus
 # segregation noise (variance rg/4); F_o = f_p V L s_f + f_m V L s_m.
 
-.state_blocks <- function(strat, pgs = FALSE)
-  c("HOp", "HOm", "HLp", "HLm", if (pgs) c("HPp", "HPm"), "F", "E", if (strat) "P")
+.state_blocks <- function(strat, pgs = FALSE, env = "E")
+  c("HOp", "HOm", "HLp", "HLm", if (pgs) c("HPp", "HPm"), "F", env, if (strat) "P")
 
 # G0: optional base-population genotype-score covariance matrix of the genetic
 # scores (observed-CV score, latent-CV score[, a PGS]), each block k x k. By
@@ -22,7 +22,8 @@
   if (is.null(G0)) G0 <- rbind(cbind(model$Rg, 0 * model$Rg), cbind(0 * model$Rg, model$Rg))
   pgs <- nrow(G0) == 3 * k
   gsets <- c("O", "L", if (pgs) "P")
-  blocks <- .state_blocks(model$strat, pgs); S <- length(blocks) * k
+  envt <- intersect(.env_types, model$types)   # new draws each generation
+  blocks <- .state_blocks(model$strat, pgs, envt); S <- length(blocks) * k
   sidx <- function(b) (match(b, blocks) - 1) * k + seq_len(k)
   cidx <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
   gidx <- function(gs) (match(gs, gsets) - 1) * k + seq_len(k)
@@ -32,7 +33,7 @@
   L[cidx("Alat"), sidx("HLp")] <- .diagm(model$a)
   L[cidx("Alat"), sidx("HLm")] <- .diagm(model$a)
   L[cidx("F"), sidx("F")] <- diag(k)
-  L[cidx("E"), sidx("E")] <- diag(k)
+  for (ty in envt) L[cidx(ty), sidx(ty)] <- diag(k)
   if (model$strat) L[cidx("P"), sidx("P")] <- diag(k)
   Ly <- matrix(0, k, model$C)
   for (ty in model$types) Ly[, cidx(ty)] <- Ly[, cidx(ty)] + diag(k)
@@ -43,7 +44,7 @@
     Nz[sidx(paste0("H", a, h)), sidx(paste0("H", b, h))] <- 0.25 * G0[gidx(a), gidx(b)]
   }
   Sig0[sidx("F"), sidx("F")] <- model$VF0
-  Sig0[sidx("E"), sidx("E")] <- model$Ecov
+  for (ty in envt) Sig0[sidx(ty), sidx(ty)] <- model$Env[[ty]]
   if (model$strat) Sig0[sidx("P"), sidx("P")] <- model$VP
   WL <- model$W %*% L; VL <- model$V %*% L
   Af <- matrix(0, S, S); Am <- matrix(0, S, S)
@@ -54,7 +55,7 @@
   }
   Af[sidx("F"), ] <- model$fp %*% VL
   Am[sidx("F"), ] <- model$fm %*% VL
-  Nz[sidx("E"), sidx("E")] <- model$Ecov
+  for (ty in envt) Nz[sidx(ty), sidx(ty)] <- model$Env[[ty]]
   if (model$strat) Nz[sidx("P"), sidx("P")] <- model$VP
   list(k = k, S = S, blocks = blocks, sidx = sidx, cidx = cidx, L = L, Ly = Ly, LyS = LyS,
        Sig0 = Sig0, WL = WL, VL = VL, Af = Af, Am = Am, Nz = Nz)

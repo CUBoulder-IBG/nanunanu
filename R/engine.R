@@ -25,7 +25,7 @@
     # rescale so the pooled base-population variance of each score is exactly 1
     V <- .score_cov_base(alpha, freq, w)
     alpha <- alpha %*% .diagm(1 / sqrt(pmax(diag(V), 1e-300)))
-    list(M = M, maf = maf, freq = freq, alpha = alpha)
+    list(M = M, maf = maf, freq = freq, alpha = alpha, pos = .place_cvs(M))
   }
   obs <- one_set(g$n_cv_pgs)
   lat <- one_set(g$n_cv_latent)
@@ -56,7 +56,9 @@
 # Generations ---------------------------------------------------------------
 .new_ids <- function(ctx, n) { ids <- ctx$next_id + seq_len(n); ctx$next_id <- ctx$next_id + n; ids }
 
-.assemble <- function(gen, model, eff, Fmat, E, P) {
+# Envd: named list of draws for the environmental types present (E, and S, TW,
+# MZ when used), each n x k.
+.assemble <- function(gen, model, eff, Fmat, Envd, P) {
   n <- gen$n; k <- model$k
   comp <- matrix(0, n, model$C, dimnames = list(NULL, model$cols))
   ci <- function(ty) (match(ty, model$types) - 1) * k + seq_len(k)
@@ -69,7 +71,7 @@
     comp[, ci("Alat")] <- AL %*% .diagm(model$a)
   }
   comp[, ci("F")] <- Fmat
-  comp[, ci("E")] <- E
+  for (ty in names(Envd)) comp[, ci(ty)] <- Envd[[ty]]
   if (model$strat) comp[, ci("P")] <- P
   Y <- matrix(0, n, k)
   for (ty in model$types) Y <- Y + comp[, ci(ty), drop = FALSE]
@@ -78,6 +80,19 @@
   gen$MP <- comp %*% t(model$W); colnames(gen$MP) <- paste0("MP_", rownames(model$W))
   gen$PP <- comp %*% t(model$V); colnames(gen$PP) <- paste0("PP_", rownames(model$V))
   gen
+}
+
+# Environmental draws for n new people. With 'counts' (children per couple, in
+# birth order), S is drawn once per couple and shared by its children.
+.draw_env <- function(model, n, counts = NULL) {
+  out <- list()
+  for (ty in intersect(.env_types, model$types)) {
+    if (ty == "S" && !is.null(counts)) {
+      s <- .rmvn(sum(counts > 0), model$Env$S)
+      out$S <- s[rep(seq_len(nrow(s)), counts[counts > 0]), , drop = FALSE]
+    } else out[[ty]] <- .rmvn(n, model$Env[[ty]])
+  }
+  out
 }
 
 .pop_env <- function(model, anc) {
@@ -102,8 +117,7 @@
     gen$Hlm <- draw_haps_cpp(n, eff$lat$freq, pop)
   }
   Fm <- .rmvn(n, model$VF0)
-  E <- .rmvn(n, model$Ecov)
-  .assemble(gen, model, eff, Fm, E, .pop_env(model, anc))
+  .assemble(gen, model, eff, Fm, .draw_env(model, n), .pop_env(model, anc))
 }
 
 # Assortative mating ---------------------------------------------------------
@@ -135,8 +149,8 @@
   if (n < 2) return(NULL)
   if (nm > n) males <- sample(males, n)
   if (nf > n) females <- sample(females, n)
-  relM <- cbind(gen$father[males], gen$gp[males, , drop = FALSE])
-  relF <- cbind(gen$father[females], gen$gp[females, , drop = FALSE])
+  relM <- cbind(gen$father[males], gen$gp[males, , drop = FALSE], if (!is.null(gen$tag)) gen$tag[males])
+  relF <- cbind(gen$father[females], gen$gp[females, , drop = FALSE], if (!is.null(gen$tag)) gen$tag[females])
   storage.mode(relM) <- "integer"; storage.mode(relF) <- "integer"
   m <- ncol(gen$MP)
   if (all(Rt == 0)) {
@@ -173,6 +187,7 @@
     if (c12 > 0) pools[[3]] <- list(m = xm1, f = xf2)
     if (c21 > 0) pools[[length(pools) + 1]] <- list(m = xm2, f = xf1)
   } else pools[[1]] <- list(m = males, f = females)
+  if (!is.null(gen$tag) && any(gen$tag != 0)) pools <- .split_tagged(pools, gen$tag)
   res <- lapply(pools, function(pl) .pair_pool(gen, pl$m, pl$f, Rt))
   res <- Filter(Negate(is.null), res)
   couples <- do.call(rbind, lapply(res, `[[`, "couples"))
@@ -180,6 +195,26 @@
   list(couples = couples,
        stats = c(n_couples = nrow(couples), n_unmated = gen$n - 2 * nrow(couples),
                  max_dev = max(st[, "max_dev"]), related_remaining = sum(st[, "related_remaining"])))
+}
+
+# People with a non-zero tag (members of sampled families) may not marry one
+# another. Each mating pool is split so that tagged men are matched with a
+# random set of untagged women, tagged women with a random set of untagged
+# men, and the rest with each other; every sub-pool is matched to the full
+# assortative-mating target, so tagged people's spouses are as similar to
+# them as anyone else's.
+.split_tagged <- function(pools, tag) {
+  out <- list()
+  for (pl in pools) {
+    tm <- pl$m[tag[pl$m] != 0]; tf <- pl$f[tag[pl$f] != 0]
+    um <- pl$m[tag[pl$m] == 0]; uf <- pl$f[tag[pl$f] == 0]
+    sm <- function(x, n) if (n <= 0 || !length(x)) integer(0) else if (length(x) <= n) x else x[sample.int(length(x), n)]
+    uf1 <- sm(uf, length(tm)); um1 <- sm(um, length(tf))
+    out[[length(out) + 1]] <- list(m = tm, f = uf1)
+    out[[length(out) + 1]] <- list(m = um1, f = tf)
+    out[[length(out) + 1]] <- list(m = setdiff(um, um1), f = setdiff(uf, uf1))
+  }
+  out
 }
 
 # Reproduction ---------------------------------------------------------------
@@ -199,8 +234,11 @@
   cnt
 }
 
-.reproduce <- function(par, couples, model, eff, Nt, ctx) {
-  cnt <- .allocate_offspring(nrow(couples), Nt, model$plan)
+# kseed: NULL for free recombination, or the keyed-RNG seed for meiosis on
+# the genetic map (pedigree generations). counts: children per couple (drawn
+# from the offspring distribution when NULL).
+.reproduce <- function(par, couples, model, eff, Nt, ctx, kseed = NULL, counts = NULL) {
+  cnt <- if (is.null(counts)) .allocate_offspring(nrow(couples), Nt, model$plan) else counts
   fr <- rep(couples$m, cnt); mr <- rep(couples$f, cnt)
   n <- length(fr)
   anc <- (par$anc[fr] + par$anc[mr]) / 2
@@ -209,15 +247,15 @@
                 gp = cbind(par$father[fr], par$mother[fr], par$father[mr], par$mother[mr]),
                 male = stats::rbinom(n, 1, 0.5), pop = pop, anc = anc,
                 father_row = fr, mother_row = mr)
-  child$Hop <- meiosis_free_cpp(par$Hop, par$Hom, fr)
-  child$Hom <- meiosis_free_cpp(par$Hop, par$Hom, mr)
+  gf <- .gametes(child$id, 1, kseed); gm <- .gametes(child$id, 0, kseed)
+  child$Hop <- .transmit_set(par$Hop, par$Hom, fr, gf, 1, eff$obs$pos)
+  child$Hom <- .transmit_set(par$Hop, par$Hom, mr, gm, 0, eff$obs$pos)
   if (eff$lat$M > 0) {
-    child$Hlp <- meiosis_free_cpp(par$Hlp, par$Hlm, fr)
-    child$Hlm <- meiosis_free_cpp(par$Hlp, par$Hlm, mr)
+    child$Hlp <- .transmit_set(par$Hlp, par$Hlm, fr, gf, 1, eff$lat$pos)
+    child$Hlm <- .transmit_set(par$Hlp, par$Hlm, mr, gm, 0, eff$lat$pos)
   }
   Fm <- par$PP[fr, , drop = FALSE] %*% t(model$fp) + par$PP[mr, , drop = FALSE] %*% t(model$fm)
-  E <- .rmvn(n, model$Ecov)
-  child <- .assemble(child, model, eff, Fm, E, .pop_env(model, anc))
+  child <- .assemble(child, model, eff, Fm, .draw_env(model, n, cnt), .pop_env(model, anc))
   list(child = child, counts = cnt)
 }
 

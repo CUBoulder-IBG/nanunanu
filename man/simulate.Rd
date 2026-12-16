@@ -98,6 +98,51 @@ families are sampled from the last ("target") generation, and a separate
 set of unrelated people (one per family, from families not sampled) is used
 for a GWAS.
 
+\strong{Designs.} \code{design} says who is sampled from the last
+generations. \code{nuclear}: two parents and their children. The three
+extended designs sample whole extended families of about 45 people, built
+around an "index" sibship in the target generation:
+\itemize{
+  \item \code{etfd} (extended twin family design; Eaves et al., 1999;
+  Keller et al., 2009): the index sibship contains a twin pair (half MZ,
+  half DZ; an MZ co-twin is a copy of the twin's genome, a DZ co-twin a new
+  full sibling, born at the same time). Also sampled: the twins' siblings,
+  parents, four grandparents, aunts and uncles with their spouses, cousins,
+  the spouses of the twins and their siblings, those spouses' parents and
+  siblings, and the children of the index sibship.
+  \item \code{efd}: the same family without twins (index sibships of two or
+  more).
+  \item \code{adoption}: as \code{efd}, plus one child in each family who
+  was born to another couple and adopted at birth. The adoptee's family
+  environment F comes from the adoptive (rearing) parents and the sibling
+  environment S is shared with the adoptive siblings; the genome comes from
+  the birth parents, who are sampled too, with the adoptee's biological
+  siblings.
+}
+Every person has a \code{role} (index, father, mother, grandfather,
+grandmother, aunt_uncle, aunt_uncle_spouse, cousin, index_spouse,
+spouse_father, spouse_mother, spouse_sibling, index_child, birth_father,
+birth_mother, biological_sibling) and, where it matters, a \code{side}
+(paternal or maternal). Families do not overlap: a person who would belong
+to two families appears only in the first (the log says how many relatives
+this left out, usually about 1\%). The index sibship's children are one
+generation beyond the target generation; they are produced by an extra
+round of mating among the target generation. Ages (\code{ages} settings)
+are assigned from the index sibship outwards with no deaths modelled;
+children, cousins and spouses' siblings whose age comes out negative were
+not yet born and are left out.
+
+Extended designs also write \code{pihat.csv}: for each pair of genetic
+relatives in a family, the proportion of the genome shared identical by
+descent (IBD0, IBD1, IBD2 and pihat), from crossovers simulated on the
+sex-specific deCODE genetic map (Halldorsson et al., 2019) with Haldane's
+map function (no crossover interference, so pihat varies a little more
+between pairs than in real data). They also write
+\code{relatives_cov.csv}: the expected covariance between each kind of
+relative (see \code{\link{expected_relatives}}) beside the covariance
+realized in the sample. Use \code{\link{to_wide}} for a one-row-per-family
+table, as most twin-family software needs.
+
 \strong{Population size and enlargement.} The target generation must supply
 both the sampled families and the held-out GWAS sample. If
 \code{population: size} is too small for that, the last three generations
@@ -138,10 +183,17 @@ Balbona, J. V., Kim, Y., & Keller, M. C. (2021). Estimation of parental effects 
 
 Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 
+Eaves, L. J., Heath, A. C., Martin, N. G., Maes, H. H., Neale, M. C., Kendler, K. S., Kirk, K. M., & Corey, L. A. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. \emph{Twin Research}, 2, 62-80. \doi{10.1375/twin.2.2.62}
+
+Halldorsson, B. V., Palsson, G., Stefansson, O. A., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. \emph{Science}, 363, eaau1043. \doi{10.1126/science.aau1043}
+
+Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes, H. H. M., & Eaves, L. J. (2009). Modeling extended twin family data I: description of the Cascade model. \emph{Twin Research and Human Genetics}, 12, 8-18. \doi{10.1375/twin.12.1.8}
+
 Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
 }
 \seealso{
-\code{\link{preview}}, \code{\link{make_pgs}},
+\code{\link{preview}}, \code{\link{make_pgs}}, \code{\link{to_wide}},
+  \code{\link{expected_relatives}},
   \code{\link{write_template}}, \code{\link{ETFD.PGS-package}} (output files
   and glossary).
 }

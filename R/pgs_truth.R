@@ -95,35 +95,38 @@
   if (is.null(d)) return(NULL)
   d <- as.data.frame(d)
   tr <- hb$traits; k <- length(tr)
-  kids <- d[d$role == "offspring", ]
-  ti <- match(kids$ID, hb$target$id)
-  pf <- match(kids$Father_ID, hb$parents$id); pm <- match(kids$Mother_ID, hb$parents$id)
-  ok <- !is.na(ti) & !is.na(pf) & !is.na(pm)
+  pe <- hb$people
+  # trios: offspring (nuclear design) or non-adopted index children, with both
+  # parents in the data
+  adopted <- if (is.null(d$adopted)) rep(0, nrow(d)) else d$adopted
+  kid <- d$role %in% c("offspring", "index") & adopted == 0
+  kids <- d[kid, ]
+  ti <- match(kids$ID, pe$id)
+  pf <- match(kids$Father_ID, pe$id); pm <- match(kids$Mother_ID, pe$id)
+  ok <- !is.na(ti) & !is.na(pf) & !is.na(pm) & kids$Father_ID %in% d$ID & kids$Mother_ID %in% d$ID
   kids <- kids[ok, ]; ti <- ti[ok]; pf <- pf[ok]; pm <- pm[ok]
   sc <- function(H, W) score_haps_cpp(H, W)
   hasL <- !is.null(hb$alpha_l) && nrow(hb$alpha_l) > 0
-  hap <- function(g, H, L) {
-    P <- sc(g[[H]], Wsc)
-    D <- sc(g[[H]], hb$alpha) %*% .diagm(hb$delta)
-    if (hasL) D <- D + sc(g[[L]], hb$alpha_l) %*% .diagm(hb$a)
+  hap <- function(H, L) {
+    P <- sc(pe[[H]], Wsc)
+    D <- sc(pe[[H]], hb$alpha) %*% .diagm(hb$delta)
+    if (hasL) D <- D + sc(pe[[L]], hb$alpha_l) %*% .diagm(hb$a)
     Lg <- (D - P %*% .diagm(base$delta)) %*% .diagm(ifelse(base$a > 0, 1 / base$a, 0))
     list(P = P, L = Lg)
   }
-  tp <- hap(hb$target, "Hp", "Lp"); tm <- hap(hb$target, "Hm", "Lm")
-  pp <- hap(hb$parents, "Hp", "Lp"); pmh <- hap(hb$parents, "Hm", "Lm")
-  G <- function(x) list(P = pp$P + pmh$P, L = pp$L + pmh$L)
-  gpar <- G()
-  Y <- function(rows) as.matrix(d[match(rows, d$ID), paste0("Y_", tr), drop = FALSE])
+  hp <- hap("Hp", "Lp"); hm <- hap("Hm", "Lm")
+  GP <- hp$P + hm$P; GL <- hp$L + hm$L
+  Y <- function(ids) as.matrix(d[match(ids, d$ID), paste0("Y_", tr), drop = FALSE])
   vars <- list(
     Yo = as.matrix(kids[, paste0("Y_", tr), drop = FALSE]),
     Yf = Y(kids$Father_ID), Ym = Y(kids$Mother_ID),
     Fo = as.matrix(kids[, paste0("F_", tr), drop = FALSE]),
-    Tp = tp$P[ti, , drop = FALSE], Tm = tm$P[ti, , drop = FALSE],
-    NTp = gpar$P[pf, , drop = FALSE] - tp$P[ti, , drop = FALSE],
-    NTm = gpar$P[pm, , drop = FALSE] - tm$P[ti, , drop = FALSE],
-    LTp = tp$L[ti, , drop = FALSE], LTm = tm$L[ti, , drop = FALSE],
-    LNTp = gpar$L[pf, , drop = FALSE] - tp$L[ti, , drop = FALSE],
-    LNTm = gpar$L[pm, , drop = FALSE] - tm$L[ti, , drop = FALSE])
+    Tp = hp$P[ti, , drop = FALSE], Tm = hm$P[ti, , drop = FALSE],
+    NTp = GP[pf, , drop = FALSE] - hp$P[ti, , drop = FALSE],
+    NTm = GP[pm, , drop = FALSE] - hm$P[ti, , drop = FALSE],
+    LTp = hp$L[ti, , drop = FALSE], LTm = hm$L[ti, , drop = FALSE],
+    LNTp = GL[pf, , drop = FALSE] - hp$L[ti, , drop = FALSE],
+    LNTm = GL[pm, , drop = FALSE] - hm$L[ti, , drop = FALSE])
   X <- do.call(cbind, vars)
   colnames(X) <- unlist(lapply(names(vars), function(n) paste0(n, "_", tr)))
   list(params = sempgs_params(.pcov(X), tr), n_offspring = nrow(X))

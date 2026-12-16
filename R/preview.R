@@ -88,14 +88,14 @@ preview <- function(spec, override = NULL, print = TRUE) {
 # default for comparison), and the main settings that are at their defaults
 # (whether or not they were written in the file).
 .settings_report <- function(spec) {
-  important <- c("n_families", "seed", "population$size", "population$generations", "population$growth",
+  important <- c("design", "n_families", "seed", "population$size", "population$generations", "population$growth",
                  "population$offspring$distribution", "genetics$n_cv_pgs", "genetics$n_cv_latent",
                  "genetics$maf_min", "genetics$maf_max", "correlation$A", "correlation$E",
                  "mating$phenotype", "mating$r", "vt$parenting", "vt$f", "gwas$n_heldout",
                  "stratification$enabled", "output$directory", "output$format", "output$overwrite")
   k <- length(spec$traits)
   skip <- c("title", "description", "traits")
-  if (k == 1) skip <- c(skip, "correlation$A", "correlation$E")
+  if (k == 1) skip <- c(skip, grep("^correlation", .schema_paths(), value = TRUE))
   fmt <- function(v, p) {
     if (is.null(v)) return(if (p %in% c("vt$f", "vt$f_paternal", "vt$f_maternal")) "0 (no vertical transmission)" else "(none)")
     if (is.matrix(v) && p %in% c("correlation$A", "correlation$E")) {
@@ -119,6 +119,7 @@ preview <- function(spec, override = NULL, print = TRUE) {
   for (p in setdiff(.schema_paths(), skip)) {
     v <- .get_path(unclass(spec), p)
     d <- .default_value(.schema_get(p), k)
+    if (is.null(d)) d <- .design_defaults(spec$design)[[p]]
     if (same(v, d)) {
       if (p %in% important) defaults <- c(defaults, paste0(.path_label(p), " = ", fmt(v, p)))
     } else {
@@ -132,16 +133,24 @@ preview <- function(spec, override = NULL, print = TRUE) {
 .size_estimate <- function(spec, model) {
   pl <- model$plan
   nf <- spec$n_families
-  persons <- nf * (2 + pl$kids_per_family)
+  ext <- spec$design %in% .ext_designs
+  # people per family in extended designs, measured on test runs with the
+  # default offspring distribution (about 3 grandparents' worth of
+  # descendants on each side, spouses, index children)
+  per_family <- c(etfd = 46.5, efd = 43, adoption = 47)
+  persons <- if (ext) nf * per_family[[spec$design]] else nf * (2 + pl$kids_per_family)
   # IDs etc., Y and components, mating/parenting phenotypes, the specified PGS
   # (dPGS, PGS_Tp, PGS_Tm, PGS_NTp, PGS_NTm), population/ancestry
   ncol <- 9 + model$k * (1 + length(model$types)) + model$m + model$p + 5 * model$k +
-    (if (model$strat) 2 else 0)
+    (if (model$strat) 2 else 0) + (if (ext) c(etfd = 3, efd = 1, adoption = 4)[[spec$design]] else 0)
   csv_mb <- persons * ncol * 11 / 1e6
+  # pihat: about 350 pairs of genetic relatives per extended family, 95 bytes each
+  pihat_mb <- if (ext && isTRUE(spec$output$pihat)) nf * 350 * 95 / 1e6 else 0
   Mo <- spec$genetics$n_cv_pgs + spec$genetics$n_cv_latent
   # haplotypes saved (observed and latent CVs): sample + parents of the sampled parents
-  hap_mb <- (persons + 2 * nf) * 2 * Mo / 1e6 * 0.35
-  list(families = nf, persons = round(persons), columns = ncol, csv_mb = csv_mb,
+  hap_mb <- (persons + (if (ext) 0 else 2 * nf)) * 2 * Mo / 1e6 * (if (ext) 0.22 else 0.35)
+  list(families = nf, persons = round(persons), columns = ncol, csv_mb = csv_mb, pihat_mb = pihat_mb,
+       design = spec$design,
        hap_mb = hap_mb, heldout = spec$gwas$n_heldout, sizes = pl$sizes,
        expanded = pl$expanded, need_N = pl$need_N)
 }
@@ -153,6 +162,10 @@ preview <- function(spec, override = NULL, print = TRUE) {
   per_person_gen <- 4.4e-8 * M + 1.2e-6 * (1 + (model$m - 1) * 0.6) * any(model$R != 0) + 6e-7
   tot_person_gens <- sum(pl$sizes)
   secs <- tot_person_gens * per_person_gen + 1 + 4e-9 * spec$gwas$n_heldout * spec$genetics$n_cv_pgs * model$k
+  # extended designs: building pedigrees, meioses with crossovers, IBD and the
+  # relatives' expectations take about 0.05 s per family (0.03 without pihat)
+  if (spec$design %in% .ext_designs)
+    secs <- secs + 2 + spec$n_families * (if (isTRUE(spec$output$pihat)) 0.055 else 0.03)
   peak_n <- max(pl$sizes)
   mem_mb <- (3 * peak_n * (2 * M + 8 * (model$C + model$k + model$m + model$p + 12))) / 1e6 * 1.6
   list(seconds_per_rep = secs, total_seconds = secs * spec$replicates$number / max(1, min(spec$replicates$cores, spec$replicates$number)),
@@ -240,8 +253,13 @@ print.etfd_preview <- function(x, ...) {
 
   cat("\n5. Dataset size\n")
   s <- x$size
-  cat(sprintf("   Sampled nuclear families: %s (expected people: %s; %d columns; about %.1f MB as CSV)\n",
-              format(s$families, big.mark = ","), format(s$persons, big.mark = ","), s$columns, s$csv_mb))
+  fam_word <- c(nuclear = "nuclear families", etfd = "extended twin families", efd = "extended families",
+                adoption = "adoption families")[[s$design]]
+  cat(sprintf("   Sampled %s: %s (expected people: about %s; %d columns; about %.1f MB as CSV)\n",
+              fam_word, format(s$families, big.mark = ","), format(round(s$persons, -2), big.mark = ","), s$columns, s$csv_mb))
+  if (s$pihat_mb > 0)
+    cat(sprintf("   pihat.csv (IBD between genetic relatives): about %s pairs, %.0f MB\n",
+                format(round(s$families * 350, -3), big.mark = ","), s$pihat_mb))
   cat(sprintf("   Held-out GWAS sample: %s unrelated people from the target generation\n",
               format(s$heldout, big.mark = ",")))
   cat(sprintf("   Population size by generation: %s\n",

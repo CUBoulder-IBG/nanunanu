@@ -101,6 +101,10 @@ read_spec <- function(file, override = NULL) {
     spec <- .set_path(spec, p, parsed)
   }
 
+  # defaults that depend on the design
+  dd <- .design_defaults(spec$design %||% "nuclear")
+  for (p in names(dd)) if (is.null(.get_path(spec, p))) spec <- .set_path(spec, p, dd[[p]])
+
   structure(spec, class = "etfd_spec", raw = raw, lines = lines, file = src,
             given = given, lmap = lmap, override = override) -> spec
 
@@ -460,6 +464,16 @@ read_spec <- function(file, override = NULL) {
   k <- length(spec$traits)
   given <- attr(spec, "given")
   G <- spec$population$generations
+
+  # environments shared only by relatives the design does not sample
+  des <- spec$design %||% "nuclear"
+  if (des != "etfd") for (v in c("TW", "MZ")) {
+    vv <- spec$variance[[v]]
+    if (!is.null(vv) && any(unlist(vv) != 0))
+      .warn(log, paste0("variance$", v), sprintf(
+        "is not zero, but the %s design samples no twins, so %s is shared by no one in the data and acts as extra unique environment (E)",
+        des, v))
+  }
 
   g <- spec$genetics
   if (g$maf_min > g$maf_max) .err(log, "genetics$maf_min", "must not be larger than maf_max")

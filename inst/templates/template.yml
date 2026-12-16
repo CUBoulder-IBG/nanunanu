@@ -47,8 +47,21 @@ description: >
 # ----- 1. MOST-USED SETTINGS -------------------------------------------------
 
 traits: [trait1, trait2]        # REQUIRED: 1 to 3 names (letters, digits, _)
-design: nuclear                 # nuclear (this version); etfd, efd, adoption planned
-n_families: 5000                # number of sampled families
+design: nuclear                 # who is sampled from the last generation:
+                                #   nuclear  = parents and their children
+                                #   etfd     = extended twin family: a twin pair (half MZ,
+                                #              half DZ), their siblings, parents,
+                                #              grandparents, aunts and uncles with their
+                                #              spouses, cousins, the twins' and siblings'
+                                #              spouses with the spouses' parents and
+                                #              siblings, and their children
+                                #   efd      = the same without twins (index sibships of 2+)
+                                #   adoption = as efd, with one adopted child in each
+                                #              family, plus the adoptee's birth parents and
+                                #              biological siblings
+# n_families: 1000              # number of sampled families (default 5000 for nuclear,
+                                #   1000 for the extended designs, which have ~45 people
+                                #   per family)
 seed: random                    # a whole number, or random (the seed used is recorded)
 
 variance:                       # generation-0 proportions, one value per trait
@@ -61,6 +74,14 @@ variance:                       # generation-0 proportions, one value per trait
   A_latent: [0.30, 0.30]        # additive genetic variance the PGS misses. A_pgs +
                                 #   A_latent is the narrow-sense heritability in
                                 #   generation 0.
+  # S:  [0.0, 0.0]               # sibling environment: shared by siblings (and twins)
+                                #   reared together
+  # TW: [0.0, 0.0]               # twin environment: shared by both members of a twin
+                                #   pair, MZ or DZ (only matters in the etfd design)
+  # MZ: [0.0, 0.0]               # MZ environment: shared only by MZ co-twins. In
+                                #   everyone else it acts like unique environment.
+                                # Everyone has S, TW and MZ in every generation; only the
+                                #   relatives named above share them.
                                 # F (family environment) is not entered: it follows from
                                 #   the vertical-transmission paths in 'vt: f' below.
                                 # E = 1 - everything else
@@ -70,6 +91,7 @@ correlation:                    # cross-trait correlations (omit for 1 trait)
                                 #   PGS part and the latent part); arises from causal
                                 #   variants affecting both traits
   E: 0.0                        # unique-environment correlation
+  # S: 0.0, TW: 0.0, MZ: 0.0    # likewise for the sibling, twin and MZ environments
 
 mating:                         # assortative mating (AM): spouses resembling each other
   phenotype: phenotypic         # what people sort on when choosing a spouse:
@@ -147,10 +169,24 @@ stratification:
                                 #   in generation-0 phenotypic SD units
   cross_mating: 0.0             # proportion of matings between populations (admixture)
 
+ages:                           # ages at measurement (no deaths are modelled)
+  # index_mean: 16              # mean age of the index generation (default 16 for
+  # index_sd: 3                 #   nuclear, 40 SD 10 for the extended designs)
+  mother_mean: 28               # mother's mean age at a child's birth
+  father_mean: 30               # father's mean age at a child's birth
+  sd: 5                         # SD of parents' ages at birth
+                                # Relatives at the ends of an extended pedigree (index
+                                #   children, cousins, spouses' siblings) whose age comes
+                                #   out negative were not yet born and are left out.
+
 output:
   directory: etfd_pgs_output
   format: csv                   # csv | rds
   save_haplotypes: true         # needed by make_pgs()
+  pihat: true                   # extended designs: write pihat.csv, the proportion of
+                                #   the genome shared identical by descent by each pair
+                                #   of genetic relatives in a family (from simulated
+                                #   crossovers on the deCODE genetic map)
   overwrite: false
 
 replicates:

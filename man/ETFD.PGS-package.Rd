@@ -70,12 +70,20 @@ takes its default.
     set (\code{mating: r}). Siblings and first cousins are not allowed to pair.
   \item \strong{Reproduction.} Each couple has children. At each causal
     variant a child receives one of the father's two alleles and one of the
-    mother's, chosen at random (Mendelian segregation). The child's family
-    environment is a weighted sum of the parents' "parenting phenotypes"
-    (vertical transmission, \code{vt: f}), and the child gets a new unique
-    environment.
+    mother's (Mendelian segregation). In most generations the choice is
+    made independently at each variant; in the last generations, from which
+    families are sampled, it follows crossovers placed on a real,
+    sex-specific genetic map (Halldorsson et al., 2019), so that relatives
+    share realistic stretches of genome identical by descent. The child's
+    family environment is a weighted sum of the parents' "parenting
+    phenotypes" (vertical transmission, \code{vt: f}); the child also
+    receives a sibling environment shared with full siblings (S), a twin
+    environment (TW) and an MZ environment (MZ), which only twins and MZ
+    twins share, and a new unique environment.
   \item \strong{Sampling.} After the last generation, families are sampled
-    from the final ("target") generation. A separate set of unrelated people
+    from the final ("target") generation: nuclear families, or extended
+    (twin, adoption) families spanning four generations (see
+    \code{\link{simulate}}, section Designs). A separate set of unrelated people
     from the same generation is held out to run a genome-wide association
     study (GWAS: a regression of each trait on each variant, one variant at a
     time), whose estimates \code{\link{make_pgs}} can use as PGS weights.
@@ -128,6 +136,35 @@ instantly, before anything is simulated.
     works through the environment the parents provide rather than through the
     genes the child inherits; one consequence of vertical transmission (Kong
     et al., 2018).}
+  \item{Sibling environment, S}{Environmental influences shared by
+    siblings reared together (including twins and adopted siblings) but not
+    by parents and children; for example, the family's circumstances while
+    the children grow up. Everyone has one; it is drawn once per sibship.}
+  \item{Twin environment, TW}{Influences shared by the two members of a twin
+    pair, MZ or DZ, beyond those siblings share (being the same age at the
+    same time). In people who are not twins it behaves like unique
+    environment.}
+  \item{MZ environment, MZ}{Influences shared only by MZ co-twins (for
+    example, being treated more alike), beyond TW. In everyone else it
+    behaves like unique environment.}
+  \item{MZ and DZ twins}{Monozygotic (identical) twins share their whole
+    genome; dizygotic (fraternal) twins share half of it on average, like
+    other full siblings.}
+  \item{Extended twin-family design (ETFD)}{A study of twins together with
+    their parents, siblings, spouses and children (and here also
+    grandparents, aunts and uncles, cousins and in-laws). Comparing so many
+    kinds of relatives separates genetic effects, vertical transmission,
+    shared environments and assortative mating, which twins alone cannot
+    (Eaves et al., 1999; Keller et al., 2009).}
+  \item{Index sibship, role}{In an extended family, the sibship (twins and
+    their siblings) around which the family is built. Every other member's
+    \code{role} (father, cousin, spouse_sibling, ...) is relative to it.}
+  \item{Identity by descent (IBD), pihat}{Two relatives share a stretch of
+    genome IBD when both inherited it from the same ancestor. At any point
+    of the genome a pair shares 0, 1 or 2 copies IBD; pihat = P(IBD2) +
+    P(IBD1)/2 is the proportion of the genome shared, which varies around
+    its pedigree expectation (0.5 for siblings, 0.25 for grandparents, ...)
+    because crossovers are random (Visscher et al., 2006).}
   \item{Unique environment, E}{Everything else: environmental influences not
     shared with relatives, plus measurement error. Never entered; it is
     whatever is left so that the trait's variance is 1 in generation 0.}
@@ -254,10 +291,24 @@ the "upstream" one (the PGS, the parent's trait, or the wife).
     and \code{P_} with stratification), and the mating (\code{MP_}) and
     parenting (\code{PP_}) phenotypes, and the specified PGS: \code{dPGS_},
     \code{PGS_Tp_}, \code{PGS_Tm_}, \code{PGS_NTp_} and \code{PGS_NTm_}
-    for each trait (scaled so dPGS has variance 1 in generation 0). The
-    parents' \code{Father_ID} and \code{Mother_ID} point to the
-    grandparents, who are not rows in this design but whose genomes are kept
-    so the parents' haplotypic PGS can be computed.}
+    for each trait (scaled so dPGS has variance 1 in generation 0). In the
+    nuclear design the parents' \code{Father_ID} and \code{Mother_ID} point
+    to the grandparents, who are not rows but whose genomes are kept so the
+    parents' haplotypic PGS can be computed. Extended designs add
+    \code{Famid} (each family once; families do not overlap),
+    \code{Spouse_ID}, \code{Cotwin_ID} and \code{zygosity} (etfd),
+    \code{Rearing_Father_ID}, \code{Rearing_Mother_ID} and
+    \code{adopted} (adoption), \code{role}, \code{side},
+    \code{generation} (-2 grandparents to 1 index children), \code{age},
+    and the \code{S_}, \code{TW_} and \code{MZ_} components. An ID of 0
+    means the person is not in the data.}
+  \item{\code{pihat.csv}}{Extended designs: one row per pair of genetic
+    relatives within a family: their IDs, relationship, expected pihat
+    (from the pedigree) and the realized IBD0, IBD1, IBD2 and pihat.}
+  \item{\code{relatives_cov.csv}}{Extended designs: for each kind of
+    relative pair (MZ twins, cousins, spouse's father, ...) and pair of
+    traits, the expected covariance (\code{\link{expected_relatives}}) and
+    the realized covariance and number of pairs in the sample.}
   \item{\code{pgs_truth.csv}}{The true SEM-PGS parameters (see above) for
     the specified PGS: \code{expected} (from algebra) and
     \code{realized_sample} (computed in the sampled families, the values a
@@ -283,11 +334,9 @@ the "upstream" one (the PGS, the parent's trait, or the wife).
 
 \section{What this version does not do yet}{
 
-This is stage 1 of the package. It simulates nuclear families (parents and
-their children). Extended twin-family designs (twins, grandparents, aunts and
-uncles, cousins, in-laws), adoption designs, age effects, sibling and twin
-environments, dominance, epistasis, sex differences, binary traits, plots and
-preset scenarios are planned. See DESIGN.md in the source package.
+Age effects on the traits, deaths, dominance, epistasis, sex differences,
+binary traits, plots and preset scenarios are planned. See DESIGN.md in the
+source package.
 }
 
 \references{
@@ -305,11 +354,17 @@ Fisher, R. A. (1918). The correlation between relatives on the supposition of Me
 
 Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes, H. H. M., & Eaves, L. J. (2009). Modeling extended twin family data I: description of the Cascade model. \emph{Twin Research and Human Genetics}, 12, 8-18. \doi{10.1375/twin.12.1.8}
 
+Eaves, L. J., Heath, A. C., Martin, N. G., Maes, H. H., Neale, M. C., Kendler, K. S., Kirk, K. M., & Corey, L. A. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. \emph{Twin Research}, 2, 62-80. \doi{10.1375/twin.2.2.62}
+
+Halldorsson, B. V., Palsson, G., Stefansson, O. A., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. \emph{Science}, 363, eaau1043. \doi{10.1126/science.aau1043}
+
 Kong, A., Thorleifsson, G., Frigge, M. L., et al. (2018). The nature of nurture: effects of parental genotypes. \emph{Science}, 359, 424-428. \doi{10.1126/science.aan6877}
 
 Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 
 Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
+
+Visscher, P. M., Medland, S. E., Ferreira, M. A. R., et al. (2006). Assumption-free estimation of heritability from genome-wide identity-by-descent sharing between full siblings. \emph{PLoS Genetics}, 2, e41. \doi{10.1371/journal.pgen.0020041}
 }
 \author{
 \strong{Maintainer}: Matthew C. Keller \email{matthew.c.keller@gmail.com}

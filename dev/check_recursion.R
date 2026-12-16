@@ -66,7 +66,7 @@ writeLines(c("traits: [t1, t2]",
   sprintf("population: {generations: %d}", gens)), yml)
 spec <- read_spec(yml)
 model <- attr(spec, "model")
-model$Ecov <- cove.mat   # the old recursion has E = 1 - VG (F is added on top)
+model$Ecov <- cove.mat; model$Env$E <- cove.mat   # the old recursion has E = 1 - VG (F is added on top)
 st <- ETFD.PGS:::.state_setup(model)
 Sig_init <- st$Sig0
 Sig_init[st$sidx("F"), st$sidx("F")] <- 0   # the old recursion starts with no F in the base population

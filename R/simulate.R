@@ -40,6 +40,51 @@
 #' set of unrelated people (one per family, from families not sampled) is used
 #' for a GWAS.
 #'
+#' \strong{Designs.} \code{design} says who is sampled from the last
+#' generations. \code{nuclear}: two parents and their children. The three
+#' extended designs sample whole extended families of about 45 people, built
+#' around an "index" sibship in the target generation:
+#' \itemize{
+#'   \item \code{etfd} (extended twin family design; Eaves et al., 1999;
+#'   Keller et al., 2009): the index sibship contains a twin pair (half MZ,
+#'   half DZ; an MZ co-twin is a copy of the twin's genome, a DZ co-twin a new
+#'   full sibling, born at the same time). Also sampled: the twins' siblings,
+#'   parents, four grandparents, aunts and uncles with their spouses, cousins,
+#'   the spouses of the twins and their siblings, those spouses' parents and
+#'   siblings, and the children of the index sibship.
+#'   \item \code{efd}: the same family without twins (index sibships of two or
+#'   more).
+#'   \item \code{adoption}: as \code{efd}, plus one child in each family who
+#'   was born to another couple and adopted at birth. The adoptee's family
+#'   environment F comes from the adoptive (rearing) parents and the sibling
+#'   environment S is shared with the adoptive siblings; the genome comes from
+#'   the birth parents, who are sampled too, with the adoptee's biological
+#'   siblings.
+#' }
+#' Every person has a \code{role} (index, father, mother, grandfather,
+#' grandmother, aunt_uncle, aunt_uncle_spouse, cousin, index_spouse,
+#' spouse_father, spouse_mother, spouse_sibling, index_child, birth_father,
+#' birth_mother, biological_sibling) and, where it matters, a \code{side}
+#' (paternal or maternal). Families do not overlap: a person who would belong
+#' to two families appears only in the first (the log says how many relatives
+#' this left out, usually about 1\%). The index sibship's children are one
+#' generation beyond the target generation; they are produced by an extra
+#' round of mating among the target generation. Ages (\code{ages} settings)
+#' are assigned from the index sibship outwards with no deaths modelled;
+#' children, cousins and spouses' siblings whose age comes out negative were
+#' not yet born and are left out.
+#'
+#' Extended designs also write \code{pihat.csv}: for each pair of genetic
+#' relatives in a family, the proportion of the genome shared identical by
+#' descent (IBD0, IBD1, IBD2 and pihat), from crossovers simulated on the
+#' sex-specific deCODE genetic map (Halldorsson et al., 2019) with Haldane's
+#' map function (no crossover interference, so pihat varies a little more
+#' between pairs than in real data). They also write
+#' \code{relatives_cov.csv}: the expected covariance between each kind of
+#' relative (see \code{\link{expected_relatives}}) beside the covariance
+#' realized in the sample. Use \code{\link{to_wide}} for a one-row-per-family
+#' table, as most twin-family software needs.
+#'
 #' \strong{Population size and enlargement.} The target generation must supply
 #' both the sampled families and the held-out GWAS sample. If
 #' \code{population: size} is too small for that, the last three generations
@@ -89,8 +134,15 @@
 #'
 #' Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. \emph{eLife}, 15, RP109470 (reviewed preprint). \doi{10.7554/eLife.109470.1}
 #'
+#' Eaves, L. J., Heath, A. C., Martin, N. G., Maes, H. H., Neale, M. C., Kendler, K. S., Kirk, K. M., & Corey, L. A. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. \emph{Twin Research}, 2, 62-80. \doi{10.1375/twin.2.2.62}
+#'
+#' Halldorsson, B. V., Palsson, G., Stefansson, O. A., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. \emph{Science}, 363, eaau1043. \doi{10.1126/science.aau1043}
+#'
+#' Keller, M. C., Medland, S. E., Duncan, L. E., Hatemi, P. K., Neale, M. C., Maes, H. H. M., & Eaves, L. J. (2009). Modeling extended twin family data I: description of the Cascade model. \emph{Twin Research and Human Genetics}, 12, 8-18. \doi{10.1375/twin.12.1.8}
+#'
 #' Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. \emph{Bioinformatics}, 33, 294-296. \doi{10.1093/bioinformatics/btw606}
-#' @seealso \code{\link{preview}}, \code{\link{make_pgs}},
+#' @seealso \code{\link{preview}}, \code{\link{make_pgs}}, \code{\link{to_wide}},
+#'   \code{\link{expected_relatives}},
 #'   \code{\link{write_template}}, \code{\link{ETFD.PGS-package}} (output files
 #'   and glossary).
 #' @examples
@@ -194,39 +246,52 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   logl <- c(sprintf("ETFD.PGS %s replicate run, seed %d, started %s", .pkg_version(), seed, format(t0)))
   logl <- c(logl, .enlarge_note(spec, plan))
   ctx <- new.env(); ctx$next_id <- 0
+  ctx$kseed <- as.numeric(sample.int(.Machine$integer.max, 1))  # key for map-based meiosis
   eff <- .make_effects(spec, model)
   gen <- .make_gen0(spec, model, eff, ctx, plan$sizes[1])
   summ <- list(.gen_summary(gen, 0, model, eff))
-  gp <- NULL; par <- NULL; last_counts <- NULL; last_couples <- NULL
+  ggp <- NULL; gp <- NULL; par <- NULL; last_counts <- NULL; last_couples <- NULL; prev_couples <- NULL
   cm <- if (model$strat) spec$stratification$cross_mating else 0
   for (g in seq_len(G)) {
     Rt <- model$R * model$rscale[g]
     mt <- .mate(gen, model, Rt, cm)
     summ[[length(summ) + 1]] <- .mating_summary(gen, mt, g - 1, Rt)
-    rp <- .reproduce(gen, mt$couples, model, eff, plan$sizes[g + 1], ctx)
+    rp <- .reproduce(gen, mt$couples, model, eff, plan$sizes[g + 1], ctx,
+                     kseed = if (g >= G - 1) ctx$kseed else NULL)
     logl <- c(logl, sprintf("generation %d: N = %d, couples = %d, unmated = %d, max mating deviation = %.5f, related couples = %d",
                             g - 1, gen$n, mt$stats["n_couples"], mt$stats["n_unmated"],
                             mt$stats["max_dev"], mt$stats["related_remaining"]))
     if (!quiet) .cat(sprintf("\r  generation %d of %d", g, G))
-    gp <- par; par <- gen; gen <- rp$child
+    ggp <- gp; gp <- par; par <- gen; gen <- rp$child
+    prev_couples <- last_couples
     last_counts <- rp$counts; last_couples <- mt$couples
     summ[[length(summ) + 1]] <- .gen_summary(gen, g, model, eff)
   }
   if (!quiet) .cat("\n")
   tgt <- gen
 
-  # sample families and the held-out GWAS sample ----------------------------
-  smp <- .sample_nuclear(spec, par, tgt, last_couples, last_counts)
-  if (smp$heldout_short > 0)
-    logl <- c(logl, sprintf("WARNING: only %d held-out GWAS individuals were available (requested %d)",
-                            length(smp$heldout_rows), spec$gwas$n_heldout))
-  data <- .family_table(spec, model, par, tgt, smp)
-  gw <- .gwas(tgt, smp$heldout_rows, model, eff)
+  pihat <- NULL; relatives <- NULL
+  if (spec$design %in% .ext_designs) {
+    ex <- .run_extended(spec, model, eff, ctx, list(ggp = ggp, gp = gp, par = par, tgt = tgt),
+                        last_couples, last_counts, prev_couples, logl)
+    data <- ex$data; gw <- ex$gw; hb <- ex$hb; pihat <- ex$pihat; logl <- ex$logl; relatives <- ex$relatives
+  } else {
+    # sample families and the held-out GWAS sample --------------------------
+    smp <- .sample_nuclear(spec, par, tgt, last_couples, last_counts)
+    if (smp$heldout_short > 0)
+      logl <- c(logl, sprintf("WARNING: only %d held-out GWAS individuals were available (requested %d)",
+                              length(smp$heldout_rows), spec$gwas$n_heldout))
+    data <- .family_table(spec, model, par, tgt, smp)
+    data$age <- .assign_ages(as.data.frame(data), spec$ages)
+    data.table::setcolorder(data, c(names(data)[seq_len(match("generation", names(data)))], "age"))
+    gw <- .gwas(tgt, smp$heldout_rows, model, eff)
+    hb <- .hap_bundle(gp, par, tgt, smp, eff, model)
+  }
 
   # the specified PGS and its true SEM-PGS parameters --------------------------
-  hb <- .hap_bundle(gp, par, tgt, smp, eff, model)
   pg <- .build_pgs(hb, data, gw, "specified", label = "")
-  data <- merge(data, pg$scores, by = "ID", all.x = TRUE, sort = FALSE)
+  ord <- seq_len(nrow(data))
+  data <- cbind(data, pg$scores[match(data$ID, pg$scores$ID), -1])
   truth <- pg$truth
 
   # write -------------------------------------------------------------------
@@ -237,6 +302,8 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   files$generation_summary <- .write_table(gs, file.path(dir, "generation_summary"), "csv")
   files$truth <- .write_table(truth, file.path(dir, "pgs_truth"), "csv")
   files$gwas <- .write_table(gw, file.path(dir, "gwas_sumstats"), "csv")
+  if (!is.null(pihat)) files$pihat <- .write_table(pihat, file.path(dir, "pihat"), "csv")
+  if (!is.null(relatives)) files$relatives <- .write_table(relatives, file.path(dir, "relatives_cov"), "csv")
   files$effects <- .write_table(.effects_table(eff, model), file.path(dir, "cv_effects"), "csv")
   if (spec$output$save_haplotypes) {
     files$haplotypes <- file.path(dir, "haplotypes.rds")
@@ -280,8 +347,8 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
           gen$MP[rows, , drop = FALSE], gen$PP[rows, , drop = FALSE])
   }
   spouse_p <- c(rbind(par$id[smp$fam_couples$f], par$id[smp$fam_couples$m]))
-  dp <- row_tab(par, pr, rep(c("father", "mother"), nf), rep(seq_len(nf), each = 2), G - 1, spouse_p)
-  dc <- row_tab(tgt, cr, "offspring", rep(seq_len(nf), nkid), G, 0)
+  dp <- row_tab(par, pr, rep(c("father", "mother"), nf), rep(seq_len(nf), each = 2), -1L, spouse_p)
+  dc <- row_tab(tgt, cr, "offspring", rep(seq_len(nf), nkid), 0L, 0)
   d <- rbind(dp, dc)
   d <- d[order(d$Famid, match(d$role, c("father", "mother", "offspring"))), ]
   rownames(d) <- NULL
@@ -344,15 +411,36 @@ simulate.etfd_spec <- function(object, nsim = NULL, seed = NULL, override = NULL
   pr <- sort(unique(c(smp$fam_couples$m, smp$fam_couples$f)))
   cr <- sort(unlist(smp$child_rows))
   gpr <- sort(unique(c(par$father_row[pr], par$mother_row[pr])))
+  people <- .hap_people(list(gp, par, tgt), list(gpr, pr, cr), eff)
+  .bundle(people, calib_ids = tgt$id[cr], calib_Y = tgt$Y[cr, , drop = FALSE],
+          score_ids = c(par$id[pr], tgt$id[cr]), eff, model)
+}
+
+# Haplotypes of selected rows of several generations, stacked.
+.hap_people <- function(gens, rows, eff) {
   hasL <- eff$lat$M > 0
-  take <- function(gen, rows) list(id = gen$id[rows], father = gen$father[rows], mother = gen$mother[rows],
-                                   Hp = gen$Hop[rows, , drop = FALSE], Hm = gen$Hom[rows, , drop = FALSE],
-                                   Lp = if (hasL) gen$Hlp[rows, , drop = FALSE],
-                                   Lm = if (hasL) gen$Hlm[rows, , drop = FALSE])
-  list(target = take(tgt, cr), parents = take(par, pr), grandparents = if (!is.null(gp)) take(gp, gpr),
-       target_Y = tgt$Y[cr, , drop = FALSE],
+  keep <- which(!vapply(gens, is.null, logical(1)))
+  take <- function(f, cols = TRUE) {
+    m <- lapply(keep, function(i) { g <- gens[[i]]; r <- rows[[i]]; if (is.null(g[[f]])) NULL else
+      if (is.matrix(g[[f]])) g[[f]][r, , drop = FALSE] else g[[f]][r] })
+    if (is.matrix(m[[1]])) do.call(rbind, m) else unlist(m)
+  }
+  list(id = take("id"), father = take("father"), mother = take("mother"),
+       Hp = take("Hop"), Hm = take("Hom"), Lp = if (hasL) take("Hlp"), Lm = if (hasL) take("Hlm"))
+}
+
+# Everything make_pgs() needs: haplotypes at all causal variants of the people
+# whose PGS are reported and of their parents; the IDs and phenotypes of the
+# index generation (for r2 calibration); base frequencies; true effects; the
+# model (for expected values of PGS-specific parameters).
+.bundle <- function(people, calib_ids, calib_Y, score_ids, eff, model) {
+  hasL <- eff$lat$M > 0
+  dup <- duplicated(people$id)
+  if (any(dup)) people <- lapply(people, function(x) if (is.null(x)) NULL else if (is.matrix(x)) x[!dup, , drop = FALSE] else x[!dup])
+  list(people = people, calib_ids = calib_ids, calib_Y = calib_Y, score_ids = score_ids,
        freq = eff$obs$freq, w = eff$w, alpha = eff$obs$alpha, traits = model$traits,
        freq_l = if (hasL) eff$lat$freq, alpha_l = if (hasL) eff$lat$alpha,
+       pos = eff$obs$pos, pos_l = if (hasL) eff$lat$pos,
        delta = model$delta, a = model$a, model = model, strat = model$strat)
 }
 

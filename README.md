@@ -6,11 +6,15 @@ population stratification. It combines GeneEvolve-ETFD (extended twin-family
 pedigrees) with the multivariate SEM-PGS simulation (a PGS part and a latent part
 of the genetic value; transmitted and non-transmitted haplotypic PGS).
 
-**Status (version 0.1.0, stage 1 of 4).** The core engine, `preview()`,
-the held-out GWAS and `make_pgs()` are implemented and validated, with nuclear
-families (parents plus all their children) as the sampled design. Extended
-twin-family (ETFD), family (EFD) and adoption designs, pihat, ages, moderation,
-D/AA/S/MZ/TW, binary traits and plots follow in stages 2 to 4. See `DESIGN.md`.
+**Status (version 0.2.0, stage 2 of 4).** The core engine, `preview()`, the
+held-out GWAS and `make_pgs()` (stage 1), and the sampling designs (stage 2):
+nuclear families, extended twin families (ETFD), extended families without
+twins (EFD) and adoption families, with sibling (S), twin (TW) and MZ
+environments, ages, pihat from crossovers on a real genetic map, expected and
+realized covariances between all kinds of relatives, and `to_wide()` /
+`merge_designs()`. Dominance, epistasis, sex and age effects, binary traits,
+selective placement, presets and plots follow in stages 3 and 4. See
+`DESIGN.md`.
 
 ## Install
 
@@ -38,6 +42,15 @@ variance it captures in generation 0 (its R-squared there) and `A_latent` the
 genetic variance it misses. This "specified PGS" stands for whatever PGS a
 study has, not for a PGS from a perfect GWAS. `make_pgs()` is only needed for
 PGS with noisy or GWAS-based weights (see `?make_pgs`).
+
+Extended designs (`design: etfd`, `efd` or `adoption`) sample families of
+about 45 people each, built around an index sibship (see `?simulate`):
+
+```r
+sim <- simulate("etfd.yml")
+w <- to_wide(sim)                 # one row per family, columns index1_Y_a, father_Y_a, ...
+expected_relatives("etfd.yml")    # expected covariance of every relative type, no simulation
+```
 
 Help pages are written for people new to these models: start with `?ETFD.PGS`
 (overview, glossary, output files), then `?simulate`, `?preview` and
@@ -81,7 +94,9 @@ row in words, and `?ETFD.PGS` in R has a fuller glossary.
 
 | File | Contents |
 |---|---|
-| `data.csv` | One row per person: IDs, family, role, sex, (population, ancestry), `Y_<trait>`, every true component (`Apgs_`, `Alat_`, `F_`, `E_`, `P_`), mating (`MP_`) and parenting (`PP_`) phenotypes, and the specified PGS (`dPGS_`, `PGS_Tp_`, `PGS_Tm_`, `PGS_NTp_`, `PGS_NTm_`) |
+| `data.csv` | One row per person: IDs (`Famid`, `ID`, `Father_ID`, `Mother_ID`, `Spouse_ID`; `Cotwin_ID`/`zygosity` and rearing parents where relevant), role, side, generation, age, sex, (population, ancestry), `Y_<trait>`, every true component (`Apgs_`, `Alat_`, `F_`, `S_`, `TW_`, `MZ_`, `E_`, `P_`), mating (`MP_`) and parenting (`PP_`) phenotypes, and the specified PGS (`dPGS_`, `PGS_Tp_`, `PGS_Tm_`, `PGS_NTp_`, `PGS_NTm_`) |
+| `pihat.csv` | Extended designs: each pair of genetic relatives in a family, with expected relatedness and realized IBD0/IBD1/IBD2/pihat |
+| `relatives_cov.csv` | Extended designs: expected (algebra) and realized covariance of the traits for every kind of relative pair |
 | `pgs_truth.csv` | True SEM-PGS parameters of the specified PGS: expected (analytic) and realized in the sampled families, input values and assumption checks, with a plain-language `description` of each row |
 | `generation_summary.csv` | Means, variances and covariances of all components each generation; target and realized cross-mate correlations |
 | `gwas_sumstats.csv` | Held-out GWAS of each trait on each PGS causal variant (and ancestry-adjusted, with stratification) |
@@ -105,9 +120,12 @@ comparison with the 2024 multivariate SEM-PGS expectation recursion.
 - Balding, D. J., & Nichols, R. A. (1995). A method for quantifying differentiation between populations at multi-allelic loci and its implications for investigating identity and paternity. *Genetica*, 96, 3–12. https://doi.org/10.1007/BF01441146
 - Border, R., et al. (2022). Cross-trait assortative mating is widespread and inflates genetic correlation estimates. *Science*, 378, 754–761. https://doi.org/10.1126/science.abo2059
 - Cloninger, C. R. (1980). Interpretation of intrinsic and extrinsic structural relations by path analysis: theory and applications to assortative mating. *Genetical Research*, 36, 133–145. https://doi.org/10.1017/S0016672300019765
+- Eaves, L. J., et al. (1999). Comparing the biological and cultural inheritance of personality and social attitudes in the Virginia 30,000 study of twins and their relatives. *Twin Research*, 2, 62–80. https://doi.org/10.1375/twin.2.2.62
 - Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. *Transactions of the Royal Society of Edinburgh*, 52, 399–433. https://doi.org/10.1017/S0080456800012163
+- Halldorsson, B. V., et al. (2019). Characterizing mutagenic effects of recombination through a sequence-level genetic map. *Science*, 363, eaau1043. https://doi.org/10.1126/science.aau1043
 - Keller, M. C., et al. (2009). Modeling extended twin family data I: description of the Cascade model. *Twin Research and Human Genetics*, 12, 8–18. https://doi.org/10.1375/twin.12.1.8
 - Kim, Y., Balbona, J. V., & Keller, M. C. (2021). Bias and precision of parameter estimates from models using polygenic scores to estimate environmental and genetic parental influences. *Behavior Genetics*, 51, 279–288. https://doi.org/10.1007/s10519-020-10033-9
 - Kong, A., et al. (2018). The nature of nurture: effects of parental genotypes. *Science*, 359, 424–428. https://doi.org/10.1126/science.aan6877
 - Lyu, X., Balbona, J., Chen, T., & Keller, M. C. (2026). The multivariate SEM-PGS model: using polygenic scores to investigate cross-trait genetic nurture and assortative mating. *eLife*, 15, RP109470 (reviewed preprint). https://doi.org/10.7554/eLife.109470.1
 - Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. *Bioinformatics*, 33, 294–296. https://doi.org/10.1093/bioinformatics/btw606
+- Visscher, P. M., et al. (2006). Assumption-free estimation of heritability from genome-wide identity-by-descent sharing between full siblings. *PLoS Genetics*, 2, e41. https://doi.org/10.1371/journal.pgen.0020041

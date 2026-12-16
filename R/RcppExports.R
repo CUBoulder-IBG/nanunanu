@@ -21,3 +21,15 @@ am_swap_cpp <- function(Zm, Zf, Rt, perm0, relM, relF, avoid_inbreeding, tol, ma
     .Call(`_ETFD_PGS_am_swap_cpp`, Zm, Zf, Rt, perm0, relM, relF, avoid_inbreeding, tol, maxit_mult)
 }
 
+gametes_cpp <- function(ids, male, seed, len) {
+    .Call(`_ETFD_PGS_gametes_cpp`, ids, male, seed, len)
+}
+
+meiosis_apply_cpp <- function(H1, H2, parent, gam, cv_chrom, cv_cM) {
+    .Call(`_ETFD_PGS_meiosis_apply_cpp`, H1, H2, parent, gam, cv_chrom, cv_cM)
+}
+
+ibd_pairs_cpp <- function(family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female) {
+    .Call(`_ETFD_PGS_ibd_pairs_cpp`, family, ids, father, mother, clone_of, pairs, seed, map_mb, map_cm_male, map_cm_female, len_male, len_female)
+}
+

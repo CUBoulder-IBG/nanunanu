@@ -12,16 +12,21 @@
     title = .leaf("string", ""),
     description = .leaf("string", ""),
     traits = .leaf("traitnames", NULL, required = TRUE),
-    design = .leaf("choice", "nuclear", choices = c("nuclear", "etfd", "efd", "adoption"),
-                   available = "nuclear"),
-    n_families = .leaf("int", 5000L, min = 1),
+    design = .leaf("choice", "nuclear", choices = c("nuclear", "etfd", "efd", "adoption")),
+    n_families = .leaf("int", NULL, min = 1),   # default: 5000 (nuclear) or 1000 (extended designs)
     seed = .leaf("seed", "random"),
     variance = list(
       A_pgs = .leaf("pertrait", 0, min = 0, max = 1),
-      A_latent = .leaf("pertrait", 0, min = 0, max = 1)),
+      A_latent = .leaf("pertrait", 0, min = 0, max = 1),
+      S = .leaf("pertrait", 0, min = 0, max = 1),
+      TW = .leaf("pertrait", 0, min = 0, max = 1),
+      MZ = .leaf("pertrait", 0, min = 0, max = 1)),
     correlation = list(
       A = .leaf("traitcor", 0),
-      E = .leaf("traitcor", 0)),
+      E = .leaf("traitcor", 0),
+      S = .leaf("traitcor", 0),
+      TW = .leaf("traitcor", 0),
+      MZ = .leaf("traitcor", 0)),
     mating = list(
       phenotype = .leaf("choice", "phenotypic", choices = .phen_keywords),
       weights = .leaf("weights", NULL),
@@ -51,17 +56,32 @@
       fst = .leaf("num", 0.01, min = 0, max = 0.5),
       env_difference = .leaf("pertrait", 0, min = -10, max = 10),
       cross_mating = .leaf("num", 0, min = 0, max = 1)),
+    ages = list(
+      index_mean = .leaf("num", NULL, min = 0, max = 100),  # default: 16 (nuclear) or 40
+      index_sd = .leaf("num", NULL, min = 0, max = 30),     # default: 3 (nuclear) or 10
+      mother_mean = .leaf("num", 28, min = 14, max = 50),
+      father_mean = .leaf("num", 30, min = 14, max = 70),
+      sd = .leaf("num", 5, min = 0, max = 15)),
     gwas = list(
       n_heldout = .leaf("int", 20000L, min = 100)),
     output = list(
       directory = .leaf("string", "etfd_pgs_output"),
       format = .leaf("choice", "csv", choices = c("csv", "rds")),
       save_haplotypes = .leaf("bool", TRUE),
+      pihat = .leaf("bool", TRUE),
       overwrite = .leaf("bool", FALSE)),
     replicates = list(
       number = .leaf("int", 1L, min = 1),
       cores = .leaf("int", 1L, min = 1))
   )
+}
+
+# Defaults that depend on the design (the schema default is NULL for these).
+.design_defaults <- function(design) {
+  ext <- design != "nuclear"
+  list(n_families = if (ext) 1000L else 5000L,
+       "ages$index_mean" = if (ext) 40 else 16,
+       "ages$index_sd" = if (ext) 10 else 3)
 }
 
 # All leaf paths of the schema, e.g. "mating$r".

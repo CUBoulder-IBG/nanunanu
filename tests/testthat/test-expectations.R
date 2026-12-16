@@ -50,7 +50,7 @@ test_that("the general recursion equals the multivariate SEM-PGS recursion", {
     "mating: {r: [[0.25, 0.15], [0.05, 0.30]]}", "vt: {f: [[0.1, 0.05], [0.15, 0.2]]}",
     sprintf("population: {generations: %d}", gens)))
   model <- attr(read_spec(f), "model")
-  model$Ecov <- cove   # the reference adds F on top of var(Y) = 1
+  model$Ecov <- cove; model$Env$E <- cove   # the reference adds F on top of var(Y) = 1
   st <- ETFD.PGS:::.state_setup(model)
   S0 <- st$Sig0; S0[st$sidx("F"), st$sidx("F")] <- 0
   traj <- ETFD.PGS:::.expected_trajectory(model, generations = gens - 1, Sig_init = S0)

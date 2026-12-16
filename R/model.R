@@ -3,12 +3,22 @@
 # Component types present in this version (stage 1). The order defines the
 # column order of the component matrix: all traits of the first type, then
 # all traits of the second type, and so on.
-.component_types <- function(strat) c("Apgs", "Alat", "F", "E", if (strat) "P")
+# Environmental components that are new draws for every person (not passed
+# from parents): S is shared by children raised together, TW by twins, MZ by
+# MZ twins; for everyone else they act like E. They are included only when
+# their variance is non-zero.
+.env_types <- c("S", "TW", "MZ", "E")
+
+.component_types <- function(strat, extra = character(0))
+  c("Apgs", "Alat", "F", intersect(c("S", "TW", "MZ"), extra), "E", if (strat) "P")
 
 .component_desc <- c(
   Apgs = "additive genetic, CVs the PGS is built from",
   Alat = "additive genetic, latent (untagged) CVs",
   F = "familial environment from vertical transmission",
+  S = "sibling environment (shared by children raised together)",
+  TW = "twin environment (shared by twins)",
+  MZ = "extra environment shared by MZ twins",
   E = "unique environment (remainder)",
   P = "population-level environment (stratification)")
 
@@ -16,15 +26,16 @@
 # (family environment only) is allowed for mating only: as a parenting
 # phenotype it would pass F on with no new input, so VF could never settle.
 .keyword_types <- list(
-  phenotypic = c("Apgs", "Alat", "F", "E", "P"),
+  phenotypic = c("Apgs", "Alat", "F", "S", "TW", "MZ", "E", "P"),
   genetic = c("Apgs", "Alat"),
-  social = c("F"),
-  environmental = c("F", "E", "P"))
+  social = c("F", "S"),
+  environmental = c("F", "S", "TW", "MZ", "E", "P"))
 
 .build_model <- function(spec, log) {
   tr <- spec$traits; k <- length(tr)
   strat <- isTRUE(spec$stratification$enabled)
-  types <- .component_types(strat)
+  extra <- c("S", "TW", "MZ")[vapply(c("S", "TW", "MZ"), function(v) any(spec$variance[[v]] > 0), logical(1))]
+  types <- .component_types(strat, extra)
   cols <- as.vector(outer(tr, types, function(t, ty) paste0(ty, "_", t)))
   C <- length(cols)
   ci <- function(type) (match(type, types) - 1) * k + seq_len(k)
@@ -33,6 +44,13 @@
   avec <- sqrt(spec$variance$A_latent)
   Rg <- spec$correlation$A
   Re <- spec$correlation$E
+  # S, TW, MZ: given variances and cross-trait correlations
+  Envx <- list()
+  for (v in extra) {
+    sv <- sqrt(spec$variance[[v]])
+    Envx[[v]] <- .diagm(sv) %*% spec$correlation[[v]] %*% .diagm(sv)
+  }
+  envsum <- if (length(Envx)) Reduce(`+`, lapply(Envx, diag)) else rep(0, k)
   VApgs <- .diagm(delta) %*% Rg %*% .diagm(delta)
   VAlat <- .diagm(avec) %*% Rg %*% .diagm(avec)
   st <- spec$stratification
@@ -99,10 +117,10 @@
   # generation-0 variances: VF0 (fixed point) and E (remainder) --------------
   VF <- matrix(0, k, k); conv <- FALSE
   for (it in seq_len(5000)) {
-    Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP))
+    Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP) + envsum)
     Es <- sqrt(pmax(Ed, 0))
     Ecov <- .diagm(Es) %*% Re %*% .diagm(Es)
-    Sig <- .comp_cov(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), types, k)
+    Sig <- .comp_cov(c(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), Envx), types, k)
     PP <- Vp %*% Sig %*% t(Vp)
     VFn <- fp %*% PP %*% t(fp) + fm %*% PP %*% t(fm)
     if (any(!is.finite(VFn)) || max(abs(VFn)) > 1e3) break
@@ -113,9 +131,10 @@
     .err(log, "vt", "vertical transmission is too strong: the generation-0 variance of F does not settle (reduce the f paths)")
     return(NULL)
   }
-  Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP))
+  Ed <- 1 - (delta^2 + avec^2 + diag(VF) + diag(VP) + envsum)
   for (j in seq_len(k)) {
     parts <- c(A_pgs = delta[j]^2, A_latent = avec[j]^2, F_implied_by_vt = VF[j, j],
+               S = spec$variance$S[j], TW = spec$variance$TW[j], MZ = spec$variance$MZ[j],
                population_env = VP[j, j])
     parts <- parts[parts != 0]
     desc <- paste(sprintf("%s %.3f", names(parts), parts), collapse = ", ")
@@ -127,7 +146,8 @@
   }
   if (.log_has_errors(log)) return(NULL)
   Ecov <- .diagm(sqrt(Ed)) %*% Re %*% .diagm(sqrt(Ed))
-  Sig0 <- .comp_cov(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), types, k)
+  Env <- c(Envx, list(E = Ecov))
+  Sig0 <- .comp_cov(c(list(Apgs = VApgs, Alat = VAlat, F = VF, E = Ecov, P = VP), Envx), types, k)
   dimnames(Sig0) <- list(cols, cols)
 
   # mating feasibility at generation 0
@@ -148,7 +168,7 @@
 
   structure(list(
     traits = tr, k = k, types = types, cols = cols, C = C, strat = strat,
-    delta = delta, a = avec, Rg = Rg, Re = Re, Ecov = Ecov, VF0 = VF, VP = VP,
+    delta = delta, a = avec, Rg = Rg, Re = Re, Ecov = Ecov, Env = Env, VF0 = VF, VP = VP,
     dvec = dvec, wpop = wpop, Sig0 = Sig0,
     W = Wm, V = Vp, m = m, p = p, R = R, rscale = rscale, fp = fp, fm = fm,
     plan = plan, G = G), class = "etfd_model")
@@ -232,6 +252,13 @@
   frac <- if (off$distribution == "poisson") 1 - exp(-lambda) else 1
   need_couples <- ceiling((spec$n_families + spec$gwas$n_heldout) / frac * 1.05)
   need_N <- ceiling(2 * need_couples * 1.03)
+  if (!is.null(spec$design) && spec$design != "nuclear") {
+    # an extended family draws on about 25 people of each of the last two
+    # generations (blood relatives, spouses and in-laws). With at least 60
+    # people per family, fewer than about 2% of spouses and in-laws already
+    # belong to another sampled family.
+    need_N <- max(need_N, ceiling(60 * spec$n_families + 2.5 * spec$gwas$n_heldout))
+  }
   expanded <- FALSE
   if (need_N > sizes[G]) {   # sizes[G] is generation G-1 (parents of the target generation)
     expanded <- TRUE

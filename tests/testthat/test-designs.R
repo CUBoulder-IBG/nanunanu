@@ -1,0 +1,92 @@
+test_that("expected relatives' covariances equal the Cascade model's algebra (Keller et al. 2009)", {
+  h2 <- 0.5; S <- 0.1; TW <- 0.05; m <- 0.15; r <- 0.3
+  f <- write_spec(c("traits: [z]", sprintf("variance: {A_pgs: [%f], A_latent: [%f], S: [%f], TW: [%f]}", h2 * .4, h2 * .6, S, TW),
+                    sprintf("mating: {r: %f}", r), sprintf("vt: {f: %f}", m), "population: {generations: 80}"))
+  mod <- attr(read_spec(f), "model")
+  ex <- ETFD.PGS:::.expected_relatives(mod)
+  E <- setNames(ex$expected_cov, ex$relationship)
+  a <- sqrt(h2); s2 <- S; t2 <- TW
+  e2 <- 1 - h2 - s2 - t2 - mod$VF0[1, 1]
+  q <- 1; w <- 0; x <- mod$VF0[1, 1]
+  for (i in 1:5000) {
+    sig2 <- a^2 * q + x + 2 * a * w + e2 + s2 + t2; tau2 <- sig2; mu <- r / sig2
+    delta <- q * a + w; q <- 1 + delta^2 * mu
+    w <- delta * m + delta * mu * tau2 * m; x <- 2 * m^2 * sig2 + 2 * m^2 * tau2 * mu * tau2
+  }
+  sig2 <- a^2 * q + x + 2 * a * w + e2 + s2 + t2; tau2 <- sig2; mu <- r / sig2; delta <- q * a + w
+  Phi <- a^2 * q + x + 2 * a * w + t2 + s2; Om <- a^2 * (q - .5) + x + 2 * w * a + s2 + t2; Xi <- Om - t2
+  theta <- a * (q - .5) + w
+  xi <- .5 * a * (q + delta^2 * mu) + m * (delta + delta * tau2 * mu)
+  lam <- .5 * a * (q - .5 + delta * mu * theta) + m * (theta + theta * mu * tau2)
+  Del <- .5 * a * (delta + delta * mu * tau2) + m * (sig2 + tau2 * mu * tau2)
+  Gam <- m * (Phi + tau2 * mu * Phi) + .5 * a * (delta + delta * mu * Phi)
+  The <- m * (Om + tau2 * mu * Om) + .5 * a * (theta + delta * mu * Om)
+  cas <- c("MZ twins" = Phi, "DZ twins" = Om, "siblings" = Xi, "spouses (index generation)" = tau2 * mu * tau2,
+           "father-child (index generation)" = Del, "MZ co-twin-niece/nephew" = Gam, "DZ twin-niece/nephew" = The,
+           "sibling-niece/nephew" = .5 * a * (theta + delta * mu * Xi) + m * (Xi + tau2 * mu * Xi),
+           "children of MZ twins" = .5 * a * (xi + delta * mu * Gam) + m * (Gam + tau2 * mu * Gam),
+           "children of DZ twins" = .5 * a * (lam + delta * mu * The) + m * (The + tau2 * mu * The),
+           "grandparent-grandchild (index children)" = .25 * a * (delta + delta * mu * tau2 + 2 * delta * mu * Del) + m * (Del + tau2 * mu * Del),
+           "spouse's sibling-index" = Xi * mu * tau2, "MZ co-twin-spouse of MZ twin" = Phi * mu * tau2,
+           "spouse's father-index" = tau2 * mu * Del, "MZ twin's spouse-niece/nephew" = tau2 * mu * Gam,
+           "variance (generation 0)" = sig2)
+  expect_equal(unname(E[names(cas)]), unname(cas), tolerance = 1e-10)
+})
+
+ext_spec <- function(design, dir) {
+  write_spec(c("traits: [a]", sprintf("design: %s", design), "n_families: 150", "seed: 4",
+               "variance: {A_pgs: [0.2], A_latent: [0.3], S: [0.1], TW: [0.05], MZ: [0.05]}",
+               "mating: {r: 0.3}", "vt: {f: 0.15}", "population: {size: 3000, generations: 4}",
+               "genetics: {n_cv_pgs: 100, n_cv_latent: 100}", "gwas: {n_heldout: 1000}",
+               sprintf("output: {directory: '%s', overwrite: true}", dir)))
+}
+
+test_that("ETFD: twins, roles, disjoint families, pihat and PGS behave as they should", {
+  dir <- file.path(tempdir(), "etfd_test_etfd")
+  sim <- simulate(ext_spec("etfd", dir), quiet = TRUE)
+  d <- data.table::fread(file.path(dir, "data.csv"))
+  expect_false(any(duplicated(d$ID)))                                   # each person in one family
+  expect_true(all(c("index", "father", "mother", "grandfather", "aunt_uncle", "cousin", "index_spouse",
+                    "index_child", "spouse_father", "spouse_sibling") %in% d$role))
+  tw <- d[Cotwin_ID > 0]
+  expect_equal(nrow(tw), 2 * 150)
+  a <- tw[ID < Cotwin_ID]; b <- tw[match(a$Cotwin_ID, tw$ID)]
+  mz <- a$zygosity == "MZ"
+  expect_equal(a$dPGS_a[mz], b$dPGS_a[mz])                               # MZ twins share their genome
+  expect_equal(a$TW_a, b$TW_a); expect_equal(a$MZ_a[mz], b$MZ_a[mz])
+  expect_true(all(a$male[mz] == b$male[mz]))
+  p <- data.table::fread(file.path(dir, "pihat.csv"))
+  expect_true(all(abs(p[relationship == "MZ twins"]$pihat - 1) < 1e-12))
+  expect_true(all(abs(p[relationship == "parent-offspring"]$pihat - 0.5) < 1e-12))
+  expect_equal(mean(p[relationship == "full siblings (incl. DZ twins)"]$pihat), 0.5, tolerance = 0.02)
+  expect_equal(mean(p[relationship == "first cousins"]$pihat), 0.125, tolerance = 0.02)
+  # the specified PGS: father's dPGS = child's transmitted + non-transmitted paternal scores
+  k <- d[role == "index"]; fa <- d[match(k$Father_ID, d$ID)]
+  expect_equal(fa$dPGS_a, k$PGS_Tp_a + k$PGS_NTp_a, tolerance = 1e-10)
+  rc <- data.table::fread(file.path(dir, "relatives_cov.csv"))
+  expect_true(all(c("expected_cov", "realized_cov") %in% names(rc)))
+  w <- suppressMessages(to_wide(sim))
+  expect_equal(nrow(w), 150)
+  expect_true(all(c("index1_Y_a", "index2_Y_a", "father_Y_a") %in% names(w)))
+})
+
+test_that("adoption: the adoptee is reared by the adoptive parents", {
+  dir <- file.path(tempdir(), "etfd_test_adopt")
+  sim <- simulate(ext_spec("adoption", dir), quiet = TRUE)
+  d <- data.table::fread(file.path(dir, "data.csv"))
+  ad <- d[adopted == 1]
+  expect_equal(nrow(ad), 150)
+  expect_true(all(ad$Rearing_Father_ID != ad$Father_ID))
+  rf <- d[match(ad$Rearing_Father_ID, d$ID)]; rm <- d[match(ad$Rearing_Mother_ID, d$ID)]
+  expect_equal(ad$F_a, 0.15 * (rf$PP_a + rm$PP_a), tolerance = 1e-10)   # F from the rearing parents
+  expect_true(all(c("birth_father", "birth_mother") %in% d$role))
+  m <- merge_designs(adoption = sim, etfd = file.path(tempdir(), "etfd_test_etfd"))
+  expect_equal(length(unique(m$Famid)), 300)
+})
+
+test_that("EFD: index sibships have at least two siblings", {
+  dir <- file.path(tempdir(), "etfd_test_efd")
+  simulate(ext_spec("efd", dir), quiet = TRUE)
+  d <- data.table::fread(file.path(dir, "data.csv"))
+  expect_true(all(d[role == "index", .N, by = Famid]$N >= 2))
+})
