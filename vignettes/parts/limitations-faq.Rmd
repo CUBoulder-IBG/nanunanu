@@ -169,27 +169,90 @@ true effects of one set of causal variants, everything it misses is in
 what you want when the question is whether a model recovers the truth when its
 assumptions hold.
 
-Real PGS are not like that, and `make_pgs()` builds PGS that are more like real
+Real PGS are not like that. `make_pgs()` builds PGS that are more like real
 ones, after the simulation, from the saved genomes. `r2` is the share of the
 trait's variance the new PGS should explain in the sampled generation; noise is
-added to its weights until it does. The reasons to make one:
+added to its weights until it does. There are three reasons to make one.
 
-* **Error in the weights.** A PGS from a GWAS of limited size has noisy
-  weights (`weights = "direct"`). With one trait SEM-PGS absorbs this (the
-  true $\delta$ for that PGS is smaller and $a$ larger), but with two or three
-  genetically correlated traits noisy weights break two assumptions of the
-  multivariate model; `make_pgs()` reports by how much, and fitting the model to
-  such a PGS measures the bias that causes.
-* **What a population GWAS puts into the weights.** Weights estimated in a
-  GWAS of unrelated people (`weights = "population"`) also pick up indirect
-  effects through vertical transmission, the correlations between variants
-  that assortative mating creates and, with stratification, ancestry
-  differences. A `"direct"` and a `"population"` PGS with the same `r2` predict
-  the trait equally well, so differences between the results they give come
-  from what the weights contain, not from how predictive they are.
-* **Several PGS for the same families.** Power and bias can be studied as a
-  function of PGS quality (several `r2` values) without simulating a new
-  population each time, since `make_pgs()` only rescores the saved genomes.
+*1. Error in the weights, which matters in the multivariate model.* A PGS from a
+GWAS of limited size has noisy weights (`weights = "direct"`: the true effects
+plus random error). With **one trait** this changes nothing structural: the
+PGS explains less, so the true $\delta$ for that PGS is smaller and the true $a$
+larger, and the latent score absorbs whatever the PGS misses. That is why
+`make_pgs()` reports $\delta$ and $a$ for every PGS it builds.
+
+With **two or three traits that share genetic effects** it is different,
+because the model has paths from each trait's PGS to its own trait only, and
+it assumes (Lyu et al., 2026) that (a) each trait's latent score is
+uncorrelated with every *other* trait's PGS and (b) the genetic correlation
+between the PGS parts equals that between the latent parts. The specified PGS
+meets both. Noisy weights break both, and the reason is that the same causal
+variants affect both traits. Suppose each variant has effects $\beta_1$ and
+$\beta_2$ that correlate $\rho$ across variants (the genetic correlation), and
+each trait's PGS uses weights $\beta + e$, with independent noise of variance
+$\sigma^2$ relative to the signal (as from two separate GWASs):
+
+* PGS~1~ captures only part of trait 1's genetic value. The part it misses
+  stays in trait 1's latent score, and because it is made of the same
+  variants' $\beta_1$, which correlate with their $\beta_2$, it correlates with
+  PGS~2~: the covariance is proportional to $\rho\,\sigma^2/(1 + \sigma^2)$, zero
+  only with perfect weights ($\sigma^2 = 0$) or no shared genetic effects
+  ($\rho = 0$). This breaks (a). $\delta_1$ cannot absorb it, because it links
+  trait 1 with the *other* trait's PGS, and the model has no such path.
+* Independent noise in the two PGS lowers their correlation to about
+  $\rho/(1 + \sigma^2)$, while the latent parts keep a higher genetic
+  correlation. This breaks (b). Correlated noise, as when the two GWASs share
+  people (`noise_cor` above 0), can push the PGS correlation the other way.
+
+The model must then explain the leftover association between one trait and the
+other trait's PGS with the cross-trait parameters it does have (cross-trait
+vertical transmission, cross-trait assortment and the cross-trait genetic
+covariances), so the cross-trait estimates are biased even with unlimited data.
+The own-trait estimates are not affected in this way. `make_pgs()` prints both
+assumption checks for every PGS it builds, and fitting the model to such a PGS
+measures how large the bias is at a realistic PGS quality.
+
+*2. What a GWAS of unrelated people puts into the weights.* In real data the
+weights of a PGS come from GWAS summary statistics, and a GWAS of unrelated
+people estimates each variant's *population* association with the trait, not
+its direct effect. That association includes:
+
+* **Assortative mating.** AM creates correlations between causal variants
+  across the whole genome, including unlinked ones, because people who carry
+  trait-raising alleles at some variants tend to have partners who carry them
+  at others. Each variant's estimate then also carries part of the effects of
+  the variants it has become correlated with, which inflates it; cross-trait AM
+  correlates the variants of one trait with those of another, which inflates
+  the genetic correlation between the PGS.
+* **Gene-environment correlation through vertical transmission.** A person's
+  alleles are correlated with their parents' alleles, which shaped the family
+  environment the person grew up in. The estimate of a variant therefore
+  includes an indirect (genetic nurture) effect through the family environment
+  as well as its direct effect.
+* **Population stratification.** When allele frequencies and mean environments
+  both differ between populations, variants are associated with the trait
+  through ancestry, not through their effects.
+
+These biases are baked into real summary statistics, and in real data they
+cannot be separated from the direct effects, because the truth is unknown.
+In a simulation it is known. `make_pgs(weights = "population")` uses the GWAS
+that `simulate()` runs in the held-out sample of unrelated people of the
+sampled generation, so its weights contain exactly these biases, in amounts set
+by the settings. That makes it possible to study what each does to a method:
+
+* Build a `"direct"` and a `"population"` PGS with the **same `r2`** from one
+  simulation. Both predict the trait equally well, so any difference between the
+  results they give comes from what the population weights contain, not from
+  how predictive they are.
+* Switch each influence off in turn with `override` (no AM: `mating: r` 0; no
+  VT: `vt: f` 0; no stratification) and compare.
+* With stratification, compare `gwas_adjust = FALSE` and `TRUE` (summary
+  statistics without and with adjustment for ancestry).
+
+*3. Several PGS for the same families.* Because `make_pgs()` only rescores the
+saved genomes, power and bias can be studied as a function of PGS quality
+(several `r2` values, several kinds of weights) without simulating a new
+population each time.
 
 For each PGS it builds, `make_pgs()` reports the true SEM-PGS parameters
 (`pgs_<label>_truth.csv`), which differ from those of the specified PGS.
