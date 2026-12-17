@@ -48,7 +48,7 @@ Rtools. From GitHub, with the user guide:
 
 ```r
 install.packages(c("remotes", "knitr", "rmarkdown"))   # once
-remotes::install_github("GITHUB-USER/nanunanu", build_vignettes = TRUE)
+remotes::install_github("CUBoulder-IBG/nanunanu", build_vignettes = TRUE)
 ```
 
 or from a copy of the package folder:

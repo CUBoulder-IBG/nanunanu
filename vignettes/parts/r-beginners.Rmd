@@ -47,14 +47,15 @@ The other panes show the objects you have made (*Environment*), your files
 
 ## Install nanunanu (once)
 
-Copy these two lines into the console and press Return after each. The first
+nanunanu's home page is <https://github.com/CUBoulder-IBG/nanunanu>. Copy these two
+lines into the console and press Return after each. The first
 installs, from R's official repository (CRAN), the packages needed to install
 from GitHub and to read the guides; the second downloads nanunanu from GitHub,
 compiles it, and builds its guides. Both take a few minutes.
 
 ```{r rb-install, eval = FALSE, purl = FALSE}
 install.packages(c("remotes", "knitr", "rmarkdown"))
-remotes::install_github("GITHUB-USER/nanunanu", build_vignettes = TRUE)
+remotes::install_github("CUBoulder-IBG/nanunanu", build_vignettes = TRUE)
 ```
 
 If R asks whether to update other packages, typing `3` (none) and Return is
@@ -62,12 +63,13 @@ fine. If installation stops with an error that mentions a compiler, `make` or
 `clang`, the developer tools of the previous step are missing.
 
 If you have a copy of the package folder instead (for example from the GitHub
-page, under *Code > Download ZIP*, unzipped), install it from there, giving the
+page, under *Code > Download ZIP*, unzipped; the unzipped folder may be called
+`nanunanu-main`), install it from there, giving the
 folder's location on your computer:
 
 ```{r rb-install-local, eval = FALSE, purl = FALSE}
 install.packages(c("Rcpp", "yaml", "data.table", "knitr", "rmarkdown"))
-install.packages("~/Downloads/nanunanu", repos = NULL, type = "source")
+install.packages("~/Downloads/nanunanu-main", repos = NULL, type = "source")
 ```
 
 The guides (vignettes) are built only by the first route; with the second,

@@ -6,3 +6,5 @@ src/*.so
 src/*.dll
 nanunanu_output/
 dev/output*/
+.DS_Store
+examples/
