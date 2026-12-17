@@ -1,13 +1,17 @@
-```{r gs-setup, include = FALSE}
+```{r gs-setup, include = FALSE, purl = FALSE}
 library(nanunanu)
 options(nanunanu.threads = 2, width = 90, datatable.print.class = FALSE,
         datatable.print.topn = 8, digits = 4)
+gs_parts <- getwd()   # this folder: knitr runs a child document's code in its own folder
 gs_dir <- file.path(tempdir(), "nanunanu-getting-started")
 unlink(gs_dir, recursive = TRUE)
 dir.create(gs_dir)
 knitr::opts_knit$set(root.dir = gs_dir)
 knitr::opts_chunk$set(comment = "#>", collapse = FALSE, fig.width = 6.5, fig.height = 4.5,
                       out.width = "90%", fig.align = "center")
+```
+
+```{r gs-beginners, child = file.path(gs_parts, "r-beginners.Rmd"), purl = FALSE}
 ```
 
 # What nanunanu is for
@@ -58,10 +62,12 @@ data it gives the **true values** of the quantities a method tries to estimate:
   the genetic value, family environment, sibling, twin and unique environment),
   so that any derived quantity can be computed.
 
-The name: **na**ture and **nu**rture in one generation give rise to
-**na**ture and **nu**rture in the next (and Mork's greeting in *Mork & Mindy*).
-nanunanu succeeds two tools of the Keller lab, GeneEvolve (Tahmasbi & Keller,
-2017) and the simulations used to evaluate SEM-PGS.
+```{r gs-name, child = if (!knitr::is_latex_output()) file.path(gs_parts, "name.Rmd"), purl = FALSE}
+```
+
+nanunanu succeeds two tools of the Keller lab: GeneEvolve, a forward-time
+simulator of genomes in extended families (Tahmasbi & Keller, 2017), and the
+simulations used to evaluate SEM-PGS.
 
 ## The kinds of data it simulates
 
@@ -209,46 +215,20 @@ correlated genetically.
 
 ## Write the settings file
 
-The chunk below writes the file `study.yml` (in practice, start from
-`write_template()` or a preset and edit it). The sizes are small so that this
-example runs in seconds; final analyses would use larger samples, a larger
-population and more causal variants.
+The settings file of this example comes with the package. The first line
+below loads nanunanu; the second copies the file into your working directory
+(in your own work, start from `write_template()` or a preset and edit it). The
+sizes are small so that the example runs in seconds; final analyses would use
+larger samples, a larger population and more causal variants.
 
-```{cat, engine.opts = list(file = "study.yml", lang = "yaml")}
-title: "ETFD and adoption families for the workshop"
-description: >
-  Two traits under assortative mating and vertical transmission, sampled as
-  extended twin families; the same settings with design: adoption give the
-  adoption families.
-traits: [edu, bmi]
-design: etfd
-n_families: 400
-seed: 2027
-variance:
-  A_pgs:    [0.12, 0.10]   # variance captured by the study's PGS (its R2 in generation 0)
-  A_latent: [0.28, 0.40]   # genetic variance the PGS misses
-  S:        [0.05, 0.03]   # sibling environment
-  TW:       [0.02, 0.02]   # twin environment
-correlation:
-  A: -0.2                  # genetic correlation of edu and bmi
-  E: -0.1
-mating:
-  r: [[0.40, -0.05],       # rows: husband's edu, bmi; columns: wife's edu, bmi
-      [-0.05, 0.20]]
-vt:
-  f: [[0.15, 0.00],        # rows: child's family environment for edu, bmi;
-      [0.00, 0.05]]        # columns: parent's edu, bmi
-population:
-  size: 8000
-  generations: 10
-genetics:
-  n_cv_pgs: 200
-  n_cv_latent: 200
-gwas:
-  n_heldout: 3000
-output:
-  directory: study_etfd
-  pihat: true
+```{r gs-copy}
+library(nanunanu)
+file.copy(system.file("extdata", "study.yml", package = "nanunanu"), "study.yml")  # TRUE: copied
+```
+
+This is the file (open it in RStudio with `file.edit("study.yml")`):
+
+```{cat, code = readLines(system.file("extdata", "study.yml", package = "nanunanu"))[-(1:2)], engine.opts = list(lang = "yaml")}
 ```
 
 ## Preview
@@ -392,9 +372,14 @@ plot(twins, type = "relatives")
 
 `data.csv` already holds the study's PGS as specified by `A_pgs`, and
 `pgs_truth.csv` its true SEM-PGS parameters (see the vignette *How nanunanu
-works*). A realistic PGS is noisier: `make_pgs()` builds one from the GWAS run
-in the held-out sample, with added noise so that it explains a chosen share of
-the variance, and reports the true parameters for that PGS:
+works*). That PGS is built so that every assumption of SEM-PGS holds for it.
+Real PGS come from GWAS: their weights are noisy and, in a GWAS of unrelated
+people, also pick up indirect (nurture) effects, the correlations between
+variants that assortative mating creates, and ancestry differences. To see how
+a method copes with such a PGS, `make_pgs()` builds one from the GWAS run in
+the held-out sample, with added noise so that it explains a chosen share of the
+variance, and reports the true parameters for that PGS (see the FAQ for the
+difference between `A_pgs` and `r2`):
 
 ```{r gs-pgs}
 gwas <- make_pgs(twins, weights = "population", r2 = c(0.06, 0.05), label = "gwas")
@@ -466,6 +451,6 @@ for (r in c(0, 0.2, 0.4)) {
 * Peng, B., & Kimmel, M. (2005). simuPOP: a forward-time population genetics simulation environment. *Bioinformatics*, 21, 3686–3687. https://doi.org/10.1093/bioinformatics/bti584
 * Tahmasbi, R., & Keller, M. C. (2017). GeneEvolve: a fast and memory efficient forward-time simulator of realistic whole-genome sequence and SNP data. *Bioinformatics*, 33, 294–296. https://doi.org/10.1093/bioinformatics/btw606
 
-```{r gs-cleanup, include = FALSE}
+```{r gs-cleanup, include = FALSE, purl = FALSE}
 knitr::opts_knit$set(root.dir = NULL)
 ```

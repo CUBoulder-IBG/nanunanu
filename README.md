@@ -1,18 +1,23 @@
 # nanunanu: nature and nurture, generation after generation
 
-**na·nu·na·nu** — NAture and NUrture in one generation give rise to NAture
-and NUrture in the next.
+**nanunanu** (*NAH-noo-NAH-noo*)
 
-Forward-time simulation of family data with polygenic scores, under
-multivariate assortative mating (AM), vertical transmission (VT) and optional
-population stratification, with the exact expected value of every relative
-covariance and SEM-PGS parameter. It succeeds GeneEvolve-ETFD (extended
-twin-family pedigrees; Tahmasbi & Keller, 2017) and the multivariate SEM-PGS
-simulations (a PGS part and a latent part of the genetic value; transmitted
-and non-transmitted haplotypic PGS). The package was developed under the
-working name ETFD.PGS.
+1. *interjection.* Traditional Orkan greeting, typically accompanied by a
+   distinctive hand gesture of four fingers separated into two pairs, forming
+   a V. (From the television series *Mork & Mindy*, 1978–1982.)
+2. *noun.* An R package for forward-time simulation of family and
+   polygenic-score data: **na**ture and **nu**rture in one generation give rise
+   to **na**ture and **nu**rture in the next.
 
-**Status (version 0.5.0: all four build stages are complete; the package was renamed from ETFD.PGS to nanunanu and has a user guide).**
+nanunanu simulates family data with polygenic scores, under multivariate
+assortative mating (AM), vertical transmission (VT) and optional population
+stratification, with the exact expected value of every relative covariance and
+SEM-PGS parameter. It succeeds two tools of the Keller lab: GeneEvolve, a
+forward-time simulator of genomes in extended families (Tahmasbi & Keller,
+2017), and the multivariate SEM-PGS simulations (a PGS part and a latent part of
+the genetic value; transmitted and non-transmitted haplotypic PGS).
+
+**Status (version 0.5.0: all four build stages are complete, with a user guide).**
 - **Stage 1:** the core engine, `preview()`, the held-out GWAS and `make_pgs()`.
 - **Stage 2:** the sampling designs, which are nuclear families, extended twin
   families (ETFD), extended families without twins (EFD) and adoption
@@ -37,12 +42,25 @@ efficiency"). See `DESIGN.md`.
 
 ## Install
 
-From the package folder (needs the Xcode command-line tools on a Mac):
+nanunanu contains C++ code, so installing it needs a compiler: on a Mac the
+command-line tools (`xcode-select --install` in the Terminal), on Windows
+Rtools. From GitHub, with the user guide:
 
 ```r
-install.packages(c("Rcpp", "yaml", "data.table"))   # once
+install.packages(c("remotes", "knitr", "rmarkdown"))   # once
+remotes::install_github("GITHUB-USER/nanunanu", build_vignettes = TRUE)
+```
+
+or from a copy of the package folder:
+
+```r
+install.packages(c("Rcpp", "yaml", "data.table"))     # once
 install.packages("path/to/nanunanu", repos = NULL, type = "source")
 ```
+
+New to R? The first section of the user guide (`doc/nanunanu-guide.pdf`, or
+`vignette("nanunanu", package = "nanunanu")`) explains every step, from
+installing R and RStudio to running the examples.
 
 ## Use
 

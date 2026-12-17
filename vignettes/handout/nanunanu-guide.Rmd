@@ -50,8 +50,8 @@ options(width = 84)
 \chapter*{About this guide}
 \addcontentsline{toc}{chapter}{About this guide}
 
-**na·nu·na·nu**: nature and nurture in one generation give rise to nature and
-nurture in the next.
+```{r guide-name, child = "../parts/name.Rmd"}
+```
 
 nanunanu is an R package that simulates human populations forward in time,
 generation by generation, under assortative mating and vertical transmission,
@@ -63,8 +63,9 @@ methods try to estimate.
 This guide collects the package's five vignettes, which are also available in R
 with `browseVignettes("nanunanu")`:
 
-1. *Getting started*: what the package is for, settings files, checking before
-   running, and a complete example with extended twin families, adoption
+1. *Getting started*: installing and using R and nanunanu for the first time,
+   what the package is for, settings files, checking before running, and a
+   complete example with extended twin families, adoption
    families, measured relatedness and polygenic scores.
 2. *Settings reference*: every setting, its default and its meaning.
 3. *Presets*: the 22 ready-made settings files.

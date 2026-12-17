@@ -12,9 +12,13 @@
 #' the parameters that generated them. Because the truth is known, you can see
 #' whether a statistical method recovers it.
 #'
-#' The name: NAture and NUrture in one generation give rise to NAture and
-#' NUrture in the next (and Mork's greeting in \emph{Mork & Mindy}). It is
-#' written in lower case: \code{library(nanunanu)}.
+#' The name, \strong{nanunanu} (NAH-noo-NAH-noo): (1) \emph{interjection},
+#' traditional Orkan greeting, typically accompanied by a distinctive hand
+#' gesture of four fingers separated into two pairs, forming a V (from the
+#' television series \emph{Mork & Mindy}, 1978--1982); (2) \emph{noun}, this
+#' package: NAture and NUrture in one generation give rise to NAture and NUrture
+#' in the next. It is written in lower case: \code{library(nanunanu)}. The
+#' user guide is in the vignettes: \code{browseVignettes("nanunanu")}.
 #'
 #' nanunanu combines two earlier tools of the Keller lab: GeneEvolve, a
 #' forward-time simulator of genomes in extended families (Tahmasbi & Keller,

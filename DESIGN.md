@@ -14,7 +14,8 @@ references are at the end of this file.
 ## Purpose
 
 A research tool (also used for the ISG 2027 workshop dataset) that combines
-GeneEvolve-ETFD (extended twin-family pedigrees) with the multivariate SEM-PGS
+GeneEvolve's forward-time simulation of extended twin-family pedigrees
+(Tahmasbi & Keller, 2017) with the multivariate SEM-PGS
 simulation (PGS and latent causal variants, transmitted/non-transmitted
 haplotypic PGS). It simulates a population forward in time to (or toward)
 equilibrium under assortative mating (AM), vertical transmission (VT) and

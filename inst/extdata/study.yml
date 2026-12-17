@@ -1,0 +1,36 @@
+# Example settings file of the vignette "Getting started with nanunanu".
+# Copy it with file.copy(system.file("extdata", "study.yml", package = "nanunanu"), "study.yml")
+title: "ETFD and adoption families for the workshop"
+description: >
+  Two traits under assortative mating and vertical transmission, sampled as
+  extended twin families; the same settings with design: adoption give the
+  adoption families.
+traits: [edu, bmi]
+design: etfd
+n_families: 400
+seed: 2027
+variance:
+  A_pgs:    [0.12, 0.10]   # variance captured by the study's PGS (its R2 in generation 0)
+  A_latent: [0.28, 0.40]   # genetic variance the PGS misses
+  S:        [0.05, 0.03]   # sibling environment
+  TW:       [0.02, 0.02]   # twin environment
+correlation:
+  A: -0.2                  # genetic correlation of edu and bmi
+  E: -0.1
+mating:
+  r: [[0.40, -0.05],       # rows: husband's edu, bmi; columns: wife's edu, bmi
+      [-0.05, 0.20]]
+vt:
+  f: [[0.15, 0.00],        # rows: child's family environment for edu, bmi;
+      [0.00, 0.05]]        # columns: parent's edu, bmi
+population:
+  size: 8000
+  generations: 10
+genetics:
+  n_cv_pgs: 200
+  n_cv_latent: 200
+gwas:
+  n_heldout: 3000
+output:
+  directory: study_etfd
+  pihat: true

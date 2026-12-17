@@ -159,12 +159,40 @@ before AM and VT have acted. Both add variance over the generations; the
 variance in the sampled generation is shown by `preview()` and is in
 `relatives_cov.csv` (rows "variance (generation ...)").
 
-**What is the difference between `A_pgs` and the `r2` of `make_pgs()`?**
-`A_pgs` sets the quality of the study's PGS, which `simulate()` writes to
-`data.csv`; its R-squared is `A_pgs` in generation 0 (and usually somewhat
-higher in the sampled generation under AM). `make_pgs(..., r2 = )` builds an
-additional PGS with estimation error, calibrated to explain `r2` of the trait
-in the sampled generation, and reports its own true SEM-PGS parameters.
+**What is the difference between `A_pgs` and the `r2` of `make_pgs()`, and why
+would I make a new PGS?** `A_pgs` is a setting of the simulation: it fixes, before
+anything runs, how much of the genetic variance the study's PGS carries (its
+R-squared in generation 0; usually a little higher in the sampled generation
+under AM). The resulting "specified PGS" is in `data.csv`. It is built from the
+true effects of one set of causal variants, everything it misses is in
+`A_latent`, and so **every assumption of SEM-PGS holds for it exactly**. That is
+what you want when the question is whether a model recovers the truth when its
+assumptions hold.
+
+Real PGS are not like that, and `make_pgs()` builds PGS that are more like real
+ones, after the simulation, from the saved genomes. `r2` is the share of the
+trait's variance the new PGS should explain in the sampled generation; noise is
+added to its weights until it does. The reasons to make one:
+
+* **Error in the weights.** A PGS from a GWAS of limited size has noisy
+  weights (`weights = "direct"`). With one trait SEM-PGS absorbs this (the
+  true $\delta$ for that PGS is smaller and $a$ larger), but with two or three
+  genetically correlated traits noisy weights break two assumptions of the
+  multivariate model; `make_pgs()` reports by how much, and fitting the model to
+  such a PGS measures the bias that causes.
+* **What a population GWAS puts into the weights.** Weights estimated in a
+  GWAS of unrelated people (`weights = "population"`) also pick up indirect
+  effects through vertical transmission, the correlations between variants
+  that assortative mating creates and, with stratification, ancestry
+  differences. A `"direct"` and a `"population"` PGS with the same `r2` predict
+  the trait equally well, so differences between the results they give come
+  from what the weights contain, not from how predictive they are.
+* **Several PGS for the same families.** Power and bias can be studied as a
+  function of PGS quality (several `r2` values) without simulating a new
+  population each time, since `make_pgs()` only rescores the saved genomes.
+
+For each PGS it builds, `make_pgs()` reports the true SEM-PGS parameters
+(`pgs_<label>_truth.csv`), which differ from those of the specified PGS.
 
 **How do I simulate a noisier or a second PGS?** Call `make_pgs()` again with a
 different `label`; each call writes `pgs_<label>.csv` and

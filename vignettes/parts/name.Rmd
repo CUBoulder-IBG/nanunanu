@@ -1,0 +1,14 @@
+```{r name-entry, echo = FALSE, purl = FALSE}
+nn_senses <- c(
+  "*interjection.* Traditional Orkan greeting, typically accompanied by a distinctive hand gesture of four fingers separated into two pairs, forming a V. (From the television series *Mork & Mindy*, 1978--1982.)",
+  "*noun.* An R package for forward-time simulation of family and polygenic-score data: **na**ture and **nu**rture in one generation give rise to **na**ture and **nu**rture in the next.")
+if (knitr::is_latex_output()) {
+  knitr::asis_output(paste0(
+    "\\noindent{\\LARGE\\sffamily\\bfseries nanunanu}\\quad{\\large(\\textit{NAH-noo-NAH-noo})}\n\n",
+    paste0(1:2, ". ", nn_senses, collapse = "\n"),
+    "\n\n\\noindent\\rule{\\textwidth}{0.4pt}\n\n"))
+} else {
+  knitr::asis_output(paste0("**nanunanu** (*NAH-noo-NAH-noo*)\n\n",
+                            paste0(1:2, ". ", nn_senses, collapse = "\n"), "\n\n"))
+}
+```

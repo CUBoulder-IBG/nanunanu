@@ -1,0 +1,151 @@
+# If you have never used R
+
+This section is for readers who have never used R. If you already use R and
+RStudio, install nanunanu (the step "Install nanunanu") and skip to *What
+nanunanu is for*.
+
+R is a free program for statistics, used by typing commands. nanunanu is an R
+*package*: an add-on that gives R new commands, such as `simulate()` and
+`preview()`. You install R and the package once, and then use them as often as
+you like.
+
+## Install R, RStudio and a compiler (once)
+
+1. **R.** Go to <https://cran.r-project.org>, choose your operating system
+   (macOS, Windows or Linux), download the installer of the latest R release
+   and run it, accepting the defaults. On a Mac, choose the installer that
+   matches your processor: "Apple silicon" (M1 and later) or "Intel".
+2. **RStudio.** RStudio Desktop is a free program that makes R much easier to
+   use; almost everyone works in it. Download it from
+   <https://posit.co/download/rstudio-desktop/> and install it. From now on,
+   open RStudio rather than R: RStudio starts R for you.
+3. **A compiler.** Part of nanunanu is written in C++ for speed, so your
+   computer must compile it when the package is installed. This needs free
+   developer tools:
+   * **macOS:** open the Terminal app (in Applications > Utilities), type
+     `xcode-select --install`, press Return and follow the prompts.
+   * **Windows:** download and install **Rtools** for your version of R from
+     <https://cran.r-project.org/bin/windows/Rtools/>.
+   * **Linux:** install your distribution's R development package (for
+     example `r-base-dev` on Ubuntu).
+
+## Find your way around RStudio
+
+RStudio's window has four panes. The **Console** (usually bottom left) is
+where R runs: you type a command after the `>` prompt and press Return (Enter),
+and R prints the result. For example, type `1 + 1` and press Return; R answers
+`[1] 2`.
+
+Typing everything into the console gets tedious, so most people write their
+commands in a **script**, a plain-text file of commands that can be saved and
+run again: choose *File > New File > R Script*. Put the cursor on a line and
+press Ctrl+Return (Cmd+Return on a Mac) to run it; select several lines to run
+them all. Lines starting with `#` are comments, which R ignores.
+
+The other panes show the objects you have made (*Environment*), your files
+(*Files*), plots (*Plots*) and help pages (*Help*).
+
+## Install nanunanu (once)
+
+Copy these two lines into the console and press Return after each. The first
+installs, from R's official repository (CRAN), the packages needed to install
+from GitHub and to read the guides; the second downloads nanunanu from GitHub,
+compiles it, and builds its guides. Both take a few minutes.
+
+```{r rb-install, eval = FALSE, purl = FALSE}
+install.packages(c("remotes", "knitr", "rmarkdown"))
+remotes::install_github("GITHUB-USER/nanunanu", build_vignettes = TRUE)
+```
+
+If R asks whether to update other packages, typing `3` (none) and Return is
+fine. If installation stops with an error that mentions a compiler, `make` or
+`clang`, the developer tools of the previous step are missing.
+
+If you have a copy of the package folder instead (for example from the GitHub
+page, under *Code > Download ZIP*, unzipped), install it from there, giving the
+folder's location on your computer:
+
+```{r rb-install-local, eval = FALSE, purl = FALSE}
+install.packages(c("Rcpp", "yaml", "data.table", "knitr", "rmarkdown"))
+install.packages("~/Downloads/nanunanu", repos = NULL, type = "source")
+```
+
+The guides (vignettes) are built only by the first route; with the second,
+read the PDF of the guide, `doc/nanunanu-guide.pdf` in the package folder.
+
+## Load nanunanu (every session)
+
+Installing puts the package on your computer; *loading* it makes its commands
+available. Do this every time you start RStudio:
+
+```{r rb-load, eval = FALSE, purl = FALSE}
+library(nanunanu)
+```
+
+## Choose a working folder
+
+nanunanu reads settings files from, and writes its results to, R's *working
+directory*: the folder R is currently "in". `getwd()` shows which folder that
+is. To work in a folder of your own, make one (for example `my_sims` in your
+Documents folder) and either choose *Session > Set Working Directory > Choose
+Directory...* in RStudio, or type its location:
+
+```{r rb-wd, eval = FALSE, purl = FALSE}
+setwd("~/Documents/my_sims")             # macOS and Linux
+setwd("C:/Users/yourname/Documents/my_sims")  # Windows: note the forward slashes
+getwd()                                    # check
+```
+
+Even better, make it an RStudio *project* (*File > New Project > Existing
+Directory*): opening the project later sets the working directory for you.
+
+## Get help
+
+Every command has a help page. Type `?` and the command's name in the console:
+
+```{r rb-help, eval = FALSE, purl = FALSE}
+?nanunanu     # the overview: what the package does, a glossary, the output files
+?simulate     # one command
+```
+
+The page opens in RStudio's *Help* pane. The *Examples* section at its end has
+code you can copy and run.
+
+## Read the guides (vignettes)
+
+The five chapters of this guide are also inside the package as *vignettes*,
+long-form guides with worked examples. To open them:
+
+```{r rb-vignettes, eval = FALSE, purl = FALSE}
+browseVignettes("nanunanu")                  # a list of all five, in your web browser
+vignette("nanunanu", package = "nanunanu")   # open one (here: Getting started)
+```
+
+`browseVignettes()` shows three links for each vignette: **HTML** (the guide
+to read), **source** (the R Markdown file it was made from) and **R code** (just
+its code). The vignettes are called `"nanunanu"` (Getting started),
+`"settings"`, `"presets"`, `"methods"` and `"limitations-faq"`.
+
+## Run the examples yourself
+
+The guides are written in **R Markdown**, a format that mixes text with
+*chunks* of R code; the guide you are reading shows each chunk in a grey box,
+followed by what R printed when it was run (lines starting with `#>`). To run
+the examples yourself, the easiest way is to copy the code of a guide into a
+script of your own, in your working folder, and open it:
+
+```{r rb-code, eval = FALSE, purl = FALSE}
+file.copy(system.file("doc", "nanunanu.R", package = "nanunanu"), "getting-started.R")
+file.edit("getting-started.R")
+```
+
+The script opens in RStudio; run it line by line with Ctrl+Return (Cmd+Return
+on a Mac) and compare the results with the guide. Simulations write their
+results into a new folder of the working directory; running the same
+simulation a second time stops with a message that the folder exists, so
+delete the folder first, or add `overwrite = TRUE` to `simulate()`.
+
+You can also write R Markdown yourself: *File > New File > R Markdown...* in
+RStudio makes an example document, and the *Knit* button turns it into a web
+page or PDF with all the code run and its results filled in. It is a good way
+to keep a record of a simulation study.
