@@ -1,5 +1,8 @@
 # nanunanu: nature and nurture, generation after generation
 
+<img width="350" height="296" alt="nanu-nanu png" src="https://github.com/user-attachments/assets/3d1dcedc-280b-4524-b6cf-113f49a7ae84" />
+
+
 **nanunanu** (*NAH-noo-NAH-noo*)
 
 1. *interjection.* Traditional Orkan greeting, typically accompanied by a
