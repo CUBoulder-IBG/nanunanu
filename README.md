@@ -1,8 +1,5 @@
 # nanunanu: <ins>na</ins>ture and <ins>nu</ins>rture, generation after generation
 
-<img width="350" height="296" alt="nanu-nanu png" src="https://github.com/user-attachments/assets/3d1dcedc-280b-4524-b6cf-113f49a7ae84" />
-
-
 **nanunanu** (*NAH-noo-NAH-noo*)
 
 1. *interjection.* Traditional Orkan greeting, typically accompanied by a
@@ -11,6 +8,10 @@
 2. *noun.* An R package for forward-time simulation of family and
    polygenic-score data: **na**ture and **nu**rture in one generation give rise
    to **na**ture and **nu**rture in the next.
+
+
+<img width="350" height="296" alt="nanu-nanu png" src="https://github.com/user-attachments/assets/3d1dcedc-280b-4524-b6cf-113f49a7ae84" />
+
 
 nanunanu simulates family data with polygenic scores, under multivariate
 assortative mating (AM), vertical transmission (VT) and optional population
