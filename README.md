@@ -1,4 +1,4 @@
-# nanunanu: <u>na</u>ture and <u>nu</u>rture, generation after generation
+# nanunanu: <ins>na</ins>ture and <ins>nu</ins>rture, generation after generation
 
 <img width="350" height="296" alt="nanu-nanu png" src="https://github.com/user-attachments/assets/3d1dcedc-280b-4524-b6cf-113f49a7ae84" />
 
